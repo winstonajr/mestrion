@@ -31,9 +31,17 @@ run: build ## Executa o binário (use ARGS="..." para passar flags)
 
 install: build ## Instala o binário em $(PREFIX)/bin
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(APP)
+	@if command -v msn >/dev/null 2>&1 || [ -e "$(DESTDIR)$(PREFIX)/bin/msn" ] || [ -L "$(DESTDIR)$(PREFIX)/bin/msn" ]; then \
+		echo "msn já existe no PATH ou no destino; alias ignorado."; \
+	else \
+		ln -s "$(APP)" "$(DESTDIR)$(PREFIX)/bin/msn"; \
+	fi
 
 uninstall: ## Remove o binário instalado
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP)
+	@if [ -L "$(DESTDIR)$(PREFIX)/bin/msn" ] && [ "$$(readlink "$(DESTDIR)$(PREFIX)/bin/msn")" = "$(APP)" ]; then \
+		rm -f "$(DESTDIR)$(PREFIX)/bin/msn"; \
+	fi
 
 test: ## Roda os testes unitários
 	$(GO) test ./...

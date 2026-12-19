@@ -183,6 +183,13 @@ else
 fi
 
 say "mestrion ${version} instalado em ${dest}"
+alias_dest="${INSTALL_DIR}/msn"
+if command -v msn >/dev/null 2>&1 || [ -e "$alias_dest" ] || [ -L "$alias_dest" ]; then
+	say "Aviso: msn já existe no PATH ou em ${INSTALL_DIR}; alias curto ignorado."
+else
+	ln -s "mestrion" "$alias_dest" || die "falha ao criar alias em ${alias_dest}"
+	say "Alias curto msn instalado em ${alias_dest}"
+fi
 case ":${PATH}:" in
 *":${INSTALL_DIR}:"*) ;;
 *)

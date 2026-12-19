@@ -94,8 +94,12 @@ go install github.com/winstonajr/mestrion/cmd/mestrion@latest
 Execute:
 
 ```bash
+msn                      # alias curto para mestrion
 mestrion                 # nova sessão com o primeiro agente instalado na ordem de preferência
+msn cx -c                # continua a última sessão do Codex neste diretório
 ```
+
+`make install` instala `mestrion` e `msn`. O instalador não cria o symlink `msn` se já houver um comando com esse nome no `PATH`. `msn` foi escolhido no lugar de `mst` (usado pelo Mellanox Software Tools) e `mtn` (usado pelo SCM Monotone).
 
 ## Uso
 
@@ -114,20 +118,29 @@ mestrion --dangerously-skip-permissions      # aprova pedidos de permissão auto
 mestrion --list-skills                      # lista as skills encontradas e sai
 mestrion --version
 mestrion --lang pt-BR
+mestrion cc               # abre o Claude Code
+mestrion bk               # alias de backup
+mestrion rs backup.tar.gz # alias de restore
+mestrion completion bash # gera o completion do shell
 ```
+
+Atalhos de agentes: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode) e `cp` (Copilot). Instale o completion gerado com `eval "$(mestrion completion bash)"` em `~/.bashrc`, `eval "$(mestrion completion zsh)"` em `~/.zshrc`, ou salve `mestrion completion fish` em `~/.config/fish/completions/mestrion.fish`. No PowerShell: `mestrion completion powershell | Out-String | Invoke-Expression`.
 
 ### Opções da CLI
 
 | Opção | Descrição |
 |---|---|
 | `--agent <id>` | Perfil do agente: `claude` (`claude-code`, `claude-agent-acp`), `codex` (`codex-acp`), `gemini` (`agy`, `antigravity`), `opencode` ou `copilot` (`github-copilot`). Padrão: primeiro agente instalado na ordem de preferência |
+| `-a <id>` | Forma curta de `--agent` |
 | `--bin <caminho>` | Sobrescreve o caminho do binário do agente |
 | `-c` | Continua a sessão mais recente do diretório atual |
 | `--resume` | Escolhe uma sessão para retomar em um seletor interativo |
 | `-r <id>` | Retoma uma sessão pelo ID |
 | `--model <id>` | ID do modelo para a sessão (específico do agente) |
+| `-m <id>` | Forma curta de `--model` |
 | `--mode <id>` | ID do modo para a sessão (específico do agente) |
 | `--preset <nome>` | Anexa um preset de skills à primeira mensagem |
+| `-p <nome>` | Forma curta de `--preset` |
 | `--dangerously-skip-permissions` | Aprova pedidos de permissão automaticamente e ativa o modo nativo de dispensa onde houver suporte |
 | `--list-skills` | Lista as skills encontradas e sai |
 | `--version` | Mostra a versão e sai |

@@ -15,7 +15,7 @@ import (
 )
 
 func runBackup(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("mestrion backup", flag.ContinueOnError)
+	fs := flag.NewFlagSet(commandName()+" backup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
 		output      = fs.String("o", "", i18n.T("output .tar.gz file (default: mestrion-backup-YYYYMMDD-HHMMSS.tar.gz)", "arquivo de saída .tar.gz (padrão: mestrion-backup-AAAAMMDD-HHMMSS.tar.gz)"))
@@ -24,10 +24,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		force       = fs.Bool("force", false, i18n.T("overwrite the output file if it already exists", "sobrescreve o arquivo de saída se já existir"))
 	)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, i18n.T(
-			"Usage: mestrion backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\n\nOptions:\n",
-			"Uso: mestrion backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\n\nOpções:\n",
-		))
+		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\n\nOptions:\n", " backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\n\nOpções:\n"))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -94,7 +91,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 }
 
 func runRestore(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("mestrion restore", flag.ContinueOnError)
+	fs := flag.NewFlagSet(commandName()+" restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
 		dest   = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
@@ -102,10 +99,7 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		dryRun = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
 	)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, i18n.T(
-			"Usage: mestrion restore [options] <file.tar.gz>\n\nRestores configuration, skills and session history from a backup.\n\nOptions:\n",
-			"Uso: mestrion restore [opções] <arquivo.tar.gz>\n\nRestaura configurações, skills e históricos de sessão de um backup.\n\nOpções:\n",
-		))
+		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz>\n\nRestores configuration, skills and session history from a backup.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz>\n\nRestaura configurações, skills e históricos de sessão de um backup.\n\nOpções:\n"))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
