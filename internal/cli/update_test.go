@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -32,12 +33,18 @@ func TestLatestReleaseEndpointIsDecoded(t *testing.T) {
 
 func TestUpdateHelpDoesNotContactGitHub(t *testing.T) {
 	setUpdateTestLanguage(t)
+	originalArgs := os.Args
+	os.Args = []string{"msn"}
+	t.Cleanup(func() { os.Args = originalArgs })
 	var out, errOut strings.Builder
 	if err := runUpdate(context.Background(), []string{"-h"}, &out, &errOut); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(errOut.String(), "checksum-verifying installers") {
 		t.Fatalf("update help = %q", errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "Usage: msn update") {
+		t.Fatalf("update help did not use invoked command name: %q", errOut.String())
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,12 +24,16 @@ type githubRelease struct {
 }
 
 func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("mestrion update", flag.ContinueOnError)
+	name := filepath.Base(os.Args[0])
+	if name == "" || name == "." {
+		name = "mestrion"
+	}
+	fs := flag.NewFlagSet(name+" update", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, i18n.T(
-			"Usage: mestrion update\nChecks the latest GitHub release and prints instructions for checksum-verifying installers.",
-			"Uso: mestrion update\nVerifica a última release do GitHub e mostra instruções para instaladores que conferem checksums.",
+		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), name, i18n.T(
+			" update\nChecks the latest GitHub release and prints instructions for checksum-verifying installers.\n",
+			" update\nVerifica a última release do GitHub e mostra instruções para instaladores que conferem checksums.\n",
 		))
 	}
 	if err := fs.Parse(args); err != nil {
