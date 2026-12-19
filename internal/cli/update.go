@@ -26,8 +26,8 @@ func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, i18n.T(
-			"Usage: mestrion update\nChecks the latest GitHub release and prints verified installation instructions.",
-			"Uso: mestrion update\nVerifica a última release do GitHub e mostra instruções verificadas de instalação.",
+			"Usage: mestrion update\nChecks the latest GitHub release and prints instructions for checksum-verifying installers.",
+			"Uso: mestrion update\nVerifica a última release do GitHub e mostra instruções para instaladores que conferem checksums.",
 		))
 	}
 	if err := fs.Parse(args); err != nil {

@@ -30,6 +30,17 @@ func TestLatestReleaseEndpointIsDecoded(t *testing.T) {
 	}
 }
 
+func TestUpdateHelpDoesNotContactGitHub(t *testing.T) {
+	setUpdateTestLanguage(t)
+	var out, errOut strings.Builder
+	if err := runUpdate(context.Background(), []string{"-h"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errOut.String(), "checksum-verifying installers") {
+		t.Fatalf("update help = %q", errOut.String())
+	}
+}
+
 func TestLatestReleaseRejectsBadResponses(t *testing.T) {
 	setUpdateTestLanguage(t)
 	tests := []struct {
