@@ -301,6 +301,25 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	if err != nil || link != "../../.gemini/config/skills/eng" {
 		t.Errorf("restored symlink = %q, %v", link, err)
 	}
+	for name, expected := range files {
+		rel := strings.TrimPrefix(name, payloadPrefix)
+		dst := filepath.Join(dest, filepath.FromSlash(rel))
+		if strings.HasPrefix(expected, "->") {
+			got, err := os.Readlink(dst)
+			if err != nil || got != strings.TrimPrefix(expected, "->") {
+				t.Errorf("restored symlink %s = %q, %v; want %q", rel, got, err, strings.TrimPrefix(expected, "->"))
+			}
+			continue
+		}
+		got, err := os.ReadFile(dst)
+		if err != nil {
+			t.Errorf("read restored file %s: %v", rel, err)
+			continue
+		}
+		if string(got) != expected {
+			t.Errorf("restored file %s differs from archive contents", rel)
+		}
+	}
 
 	// Restoring again without force must fail and keep files.
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest}); err == nil {
