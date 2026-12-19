@@ -148,6 +148,8 @@ Atalhos de agentes: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode) 
 | `--lang <locale>` | Define o idioma da interface: `en` ou `pt-BR` |
 | `-h`, `--help` | Mostra o uso e os agentes disponíveis |
 
+Ordem de seleção do agente: `--agent` / `-a`, `MESTRION_AGENT`, o último agente usado com sucesso em `~/.config/mestrion/config.json` e, por fim, o primeiro agente instalado na ordem de preferência. O arquivo de configuração é gravado com permissão `0600`.
+
 ## Backup e Restauração
 
 O diferencial do Mestrion é levar todos os seus agentes para um PC novo sem perder nenhum histórico de sessão:

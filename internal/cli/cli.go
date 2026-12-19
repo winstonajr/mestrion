@@ -47,7 +47,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 	var (
 		_           = fs.String("lang", string(i18n.Current()), i18n.T("interface language (en or pt-BR)", "idioma da interface (en ou pt-BR)"))
-		agentID     = agent.Default().ID
+		agentID     = ""
 		bin         = fs.String("bin", "", i18n.T("path to the agent binary (profile default)", "caminho do binário do agente (padrão do perfil)"))
 		cont        = fs.Bool("c", false, i18n.T("continue the most recent session in this directory", "continua a sessão mais recente deste diretório"))
 		resume      = fs.String("r", "", i18n.T("resume the session by ID", "retoma a sessão pelo ID"))
@@ -59,8 +59,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		skipPerms   = fs.Bool("dangerously-skip-permissions", false, i18n.T("auto-approve all permission requests", "aprova todas as permissões automaticamente"))
 		showVersion = fs.Bool("version", false, i18n.T("print the version and exit", "mostra a versão e sai"))
 	)
-	fs.StringVar(&agentID, "agent", agent.Default().ID, i18n.T("ACP agent (most→least used): ", "agente ACP (mais usado→menos usado): ")+agent.Summary())
-	fs.StringVar(&agentID, "a", agent.Default().ID, i18n.T("alias for --agent", "atalho para --agent"))
+	fs.StringVar(&agentID, "agent", "", i18n.T("ACP agent (most→least used): ", "agente ACP (mais usado→menos usado): ")+agent.Summary())
+	fs.StringVar(&agentID, "a", "", i18n.T("alias for --agent", "atalho para --agent"))
 	fs.StringVar(&model, "model", "", i18n.T("model ID (agent-specific)", "ID do modelo (específico do agente)"))
 	fs.StringVar(&model, "m", "", i18n.T("alias for --model", "atalho para --model"))
 	fs.StringVar(&preset, "preset", "", i18n.T("skill preset to attach to the first message", "preset de skills a anexar na primeira mensagem"))
@@ -81,9 +81,20 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 
-	profile, ok := agent.Lookup(agentID)
-	if !ok {
-		return fmt.Errorf(i18n.T("unknown agent %q (available: %s)", "agente %q desconhecido (disponíveis: %s)"), agentID, agent.Summary())
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
+	}
+	lastUsed := ""
+	if strings.TrimSpace(agentID) == "" && strings.TrimSpace(os.Getenv("MESTRION_AGENT")) == "" {
+		lastUsed, err = agent.LoadLastUsed(home)
+		if err != nil {
+			return err
+		}
+	}
+	profile, err := agent.Resolve(agentID, os.Getenv("MESTRION_AGENT"), lastUsed)
+	if err != nil {
+		return err
 	}
 	if *bin == "" && !profile.Installed() {
 		return fmt.Errorf(i18n.T("agent %s is not installed: binary %q not found on PATH", "agente %s não está instalado: binário %q não encontrado no PATH"), profile.Name, profile.Bin)
@@ -93,12 +104,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf(i18n.T("current directory: %w", "diretório atual: %w"), err)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
-	}
 
-	return app.Run(ctx, app.Config{
+	err = app.Run(ctx, app.Config{
 		Cwd:             cwd,
 		Home:            home,
 		Profile:         profile,
@@ -115,6 +122,15 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			Preset:   preset,
 		},
 	})
+	if err != nil {
+		return err
+	}
+	if !*listSkills {
+		if err := agent.SaveLastUsed(home, profile.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func languageArgs(args []string) ([]string, string, error) {

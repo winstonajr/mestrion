@@ -1,7 +1,11 @@
 package agent
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/winstonajr/mestrion/internal/acp"
@@ -100,6 +104,81 @@ func TestLookupEmptyUsesDefault(t *testing.T) {
 	p, ok := Lookup("")
 	if !ok || p.ID != Default().ID {
 		t.Fatalf("Lookup(\"\") = %q, %v; want default %q", p.ID, ok, Default().ID)
+	}
+}
+
+func TestResolveAgentPrecedence(t *testing.T) {
+	binDir := t.TempDir()
+	for _, name := range []string{"claude-agent-acp", "codex-acp"} {
+		path := filepath.Join(binDir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", binDir)
+	tests := []struct {
+		name     string
+		explicit string
+		env      string
+		last     string
+		want     string
+	}{
+		{"explicit flag", "cc", "cx", "gemini", "claude"},
+		{"environment", "", "cx", "cc", "codex"},
+		{"last used", "", "", "cc", "claude"},
+		{"fallback to installed", "", "", "gemini", "claude"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Resolve(tt.explicit, tt.env, tt.last)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ID != tt.want {
+				t.Fatalf("Resolve() = %q, want %q", got.ID, tt.want)
+			}
+		})
+	}
+	if _, err := Resolve("unknown", "", ""); err == nil {
+		t.Fatal("unknown explicit agent should return an error")
+	}
+}
+
+func TestSaveAndLoadLastUsedPreservesConfig(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, filepath.FromSlash(configFile))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"other":"preserve"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveLastUsed(home, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadLastUsed(home)
+	if err != nil || got != "codex" {
+		t.Fatalf("LoadLastUsed() = %q, %v", got, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config["other"] != "preserve" || config["last_agent"] != "codex" {
+		t.Fatalf("config keys were not preserved: %v", config)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0o600 {
+			t.Fatalf("config mode = %o, want 600", got)
+		}
 	}
 }
 

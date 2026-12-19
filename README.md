@@ -148,6 +148,8 @@ Agent shortcuts: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode), an
 | `--lang <locale>` | Set the interface language: `en` or `pt-BR` |
 | `-h`, `--help` | Show usage and available agents |
 
+Agent selection precedence: `--agent` / `-a`, `MESTRION_AGENT`, the last successfully used agent in `~/.config/mestrion/config.json`, then the first installed agent in preference order. The config file is written with mode `0600`.
+
 ## Backup and Restore
 
 Mestrion's differentiator is moving all of your agents to a new PC without losing any session history:
