@@ -116,6 +116,9 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 	res := RestoreResult{Manifest: manifest}
 
 	for _, e := range entries {
+		if err := validateRestoreParents(home, e.rel); err != nil {
+			return res, err
+		}
 		dst := filepath.Join(home, filepath.FromSlash(e.rel))
 		fi, err := os.Lstat(dst)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -180,6 +183,9 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 		if !withinDir(home, dst) {
 			return res, fmt.Errorf(i18n.T("restore: invalid path %q", "restore: caminho inválido %q"), hdr.Name)
 		}
+		if err := validateRestoreParents(home, rel); err != nil {
+			return res, err
+		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
@@ -210,6 +216,28 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 		}
 	}
 	return res, nil
+}
+
+func validateRestoreParents(home, rel string) error {
+	parent := filepath.Dir(filepath.FromSlash(rel))
+	if parent == "." {
+		return nil
+	}
+	current := home
+	for _, part := range strings.Split(parent, string(os.PathSeparator)) {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf(i18n.T("restore: inspect destination parent %s: %w", "restore: verificar diretório pai %s: %w"), current, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return fmt.Errorf(i18n.T("restore: refusing to write through unsafe parent %q", "restore: recusando gravar através do diretório pai inseguro %q"), current)
+		}
+	}
+	return nil
 }
 
 func scanArchive(file string, identities []age.Identity) (Manifest, []archiveEntry, error) {

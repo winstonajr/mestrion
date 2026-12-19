@@ -59,13 +59,13 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	if *includeAuth {
 		if *encrypt || *recipient != "" {
 			fmt.Fprintln(stderr, i18n.T(
-				"WARNING: this encrypted backup includes login credentials. Protect the passphrase or identity carefully.",
-				"AVISO: este backup criptografado inclui credenciais de login. Proteja a senha ou identidade com cuidado.",
+				"WARNING: --include-auth adds login credentials to this encrypted backup. Protect the passphrase or identity carefully.",
+				"AVISO: --include-auth adiciona credenciais de login a este backup criptografado. Proteja a senha ou identidade com cuidado.",
 			))
 		} else {
 			fmt.Fprintln(stderr, i18n.T(
-				"WARNING: this backup includes login credentials. Protect it carefully; consider --encrypt.",
-				"AVISO: este backup inclui credenciais de login. Proteja-o com cuidado; considere usar --encrypt.",
+				"WARNING: --include-auth adds login credentials to the archive. Keep it private and consider --encrypt.",
+				"AVISO: --include-auth adiciona credenciais de login ao arquivo. Mantenha-o privado e considere usar --encrypt.",
 			))
 		}
 	}

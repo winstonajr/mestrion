@@ -301,6 +301,25 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	if err != nil || link != "../../.gemini/config/skills/eng" {
 		t.Errorf("restored symlink = %q, %v", link, err)
 	}
+	for name, expected := range files {
+		rel := strings.TrimPrefix(name, payloadPrefix)
+		dst := filepath.Join(dest, filepath.FromSlash(rel))
+		if strings.HasPrefix(expected, "->") {
+			got, err := os.Readlink(dst)
+			if err != nil || got != strings.TrimPrefix(expected, "->") {
+				t.Errorf("restored symlink %s = %q, %v; want %q", rel, got, err, strings.TrimPrefix(expected, "->"))
+			}
+			continue
+		}
+		got, err := os.ReadFile(dst)
+		if err != nil {
+			t.Errorf("read restored file %s: %v", rel, err)
+			continue
+		}
+		if string(got) != expected {
+			t.Errorf("restored file %s differs from archive contents", rel)
+		}
+	}
 
 	// Restoring again without force must fail and keep files.
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest}); err == nil {
@@ -533,6 +552,29 @@ func TestRestoreRejectsSymlinkEscape(t *testing.T) {
 	f.Close()
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: t.TempDir()}); err == nil {
 		t.Fatal("expected symlink escape to be rejected")
+	}
+}
+
+func TestRestoreRefusesPreexistingSymlinkParent(t *testing.T) {
+	outside := t.TempDir()
+	marker := filepath.Join(outside, "marker")
+	writeFile(t, marker, "unchanged")
+	home := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(home, ".copilot")); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "symlink-parent.tar.gz")
+	makeArchive(t, archive, Format, map[string]string{
+		"files/.copilot/config.json": `{"unexpected":true}`,
+	})
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: home, Force: true}); err == nil {
+		t.Fatal("restore through a pre-existing symlink parent should fail")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "config.json")); !os.IsNotExist(err) {
+		t.Fatalf("restore wrote outside the selected home, stat error: %v", err)
+	}
+	if got, err := os.ReadFile(marker); err != nil || string(got) != "unchanged" {
+		t.Fatalf("outside marker changed: %q, %v", got, err)
 	}
 }
 
