@@ -125,6 +125,10 @@ func (m *Model) body() string {
 		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, m.viewPalette(min(m.width, 72)))
 	case overlayModel:
 		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, m.viewModelPicker(min(m.width, 80), h))
+	case overlayAgents:
+		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, m.viewAgentPicker(min(m.width, 80)))
+	case overlayAgentConfirm:
+		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, m.viewAgentConfirm(min(m.width, 100), h))
 	}
 	if len(m.tr.entries) == 0 {
 		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, m.welcome())
@@ -143,7 +147,7 @@ func (m *Model) welcome() string {
 		lines = append(lines, spinner(m.frame)+" "+styleMuted.Render(tr("Opening session…", "Abrindo sessão…")))
 	} else {
 		left := [][2]string{{"ctrl+k", tr("commands", "comandos")}, {"ctrl+s", "skills"}, {"ctrl+n", tr("new session", "nova sessão")}}
-		right := [][2]string{{"ctrl+l", tr("model", "modelo")}, {"ctrl+r", tr("sessions", "sessões")}, {"ctrl+t", tr("thinking", "pensamentos")}}
+		right := [][2]string{{"ctrl+l", tr("model", "modelo")}, {"ctrl+r", tr("sessions", "sessões")}, {"ctrl+g", tr("agent", "agente")}}
 		leftW := 0
 		for _, h := range left {
 			leftW = max(leftW, lipgloss.Width(keyHint(h[0], h[1])))
@@ -240,9 +244,9 @@ func (m *Model) hintLine() string {
 	case m.overlay != overlayNone:
 		return ""
 	case m.busy:
-		hints = keyHints("esc", tr("cancels the turn", "cancela o turno"), "ctrl+t", tr("thinking", "pensamentos"), "ctrl+o", tr("outputs", "saídas"))
+		hints = keyHints("esc", tr("cancels the turn", "cancela o turno"), "ctrl+g", tr("agent", "agente"), "ctrl+t", tr("thinking", "pensamentos"))
 	default:
-		hints = keyHints("enter", tr("send", "envia"), "alt+enter", tr("new line", "nova linha"), "ctrl+k", tr("commands", "comandos"), "ctrl+l", tr("model", "modelo"), "ctrl+s", "skills")
+		hints = keyHints("enter", tr("send", "envia"), "alt+enter", tr("new line", "nova linha"), "ctrl+k", tr("commands", "comandos"), "ctrl+g", tr("agent", "agente"))
 	}
 	return "  " + ansi.Truncate(hints, max(m.width-2, 0), "…")
 }

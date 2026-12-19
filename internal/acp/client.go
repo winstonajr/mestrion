@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 var ErrClosed = errors.New("acp: connection closed")
@@ -47,6 +49,8 @@ type Client struct {
 	pendingM sync.Mutex
 	pending  map[int64]chan response
 	closed   bool
+	done     chan struct{}
+	closeMu  sync.Mutex
 
 	events chan Event
 }
@@ -70,6 +74,7 @@ func Start(ctx context.Context, bin string, args []string, stderr io.Writer) (*C
 		cmd:     cmd,
 		stdin:   stdin,
 		pending: make(map[int64]chan response),
+		done:    make(chan struct{}),
 		events:  make(chan Event, 256),
 	}
 	go c.readLoop(stdout)
@@ -106,6 +111,7 @@ func (c *Client) readLoop(stdout io.Reader) {
 	c.pendingM.Unlock()
 	c.events <- ExitEvent{Err: loopErr}
 	close(c.events)
+	close(c.done)
 }
 
 func (c *Client) dispatch(line []byte) {
@@ -236,11 +242,25 @@ func (c *Client) respondError(id json.RawMessage, code int, msg string) error {
 
 // Close stops the agent; the read loop then drains and closes Events.
 func (c *Client) Close() error {
-	if err := c.stdin.Close(); err != nil {
+	c.closeMu.Lock()
+	defer c.closeMu.Unlock()
+	if err := c.stdin.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
 		return fmt.Errorf("acp: close stdin: %w", err)
 	}
-	if c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
+	select {
+	case <-c.done:
+		return nil
+	case <-time.After(2 * time.Second):
 	}
-	return nil
+	if c.cmd.Process != nil {
+		if err := c.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			return fmt.Errorf("acp: stop agent process: %w", err)
+		}
+	}
+	select {
+	case <-c.done:
+		return nil
+	case <-time.After(2 * time.Second):
+		return errors.New("acp: timed out waiting for agent process to exit")
+	}
 }

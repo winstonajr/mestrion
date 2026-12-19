@@ -17,9 +17,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, nil
 	case eventMsg:
+		if msg.client != m.client {
+			return m, nil
+		}
 		m.handleEvent(msg.ev)
 		return m, m.waitEvent()
 	case eventsClosed:
+		if msg.client != m.client {
+			return m, nil
+		}
 		return m, nil
 	case sessionMsg:
 		return m, m.handleSession(msg)
@@ -42,7 +48,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.notice = ""
 		m.refresh()
+		if m.switchAfterPrompt != nil {
+			profile := *m.switchAfterPrompt
+			m.switchAfterPrompt = nil
+			return m, m.startAgent(profile)
+		}
 		return m, nil
+	case agentStartedMsg:
+		return m, m.finishAgentSwitch(msg)
 	case opErrMsg:
 		if msg.err != nil {
 			m.tr.error(msg.err.Error())
@@ -175,6 +188,10 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			cmd = m.updatePalette(msg)
 		case overlayModel:
 			cmd = m.updateModelPicker(msg)
+		case overlayAgents:
+			cmd = m.updateAgentPicker(msg)
+		case overlayAgentConfirm:
+			cmd = m.updateAgentConfirm(msg)
 		}
 		m.layout()
 		return m, cmd
@@ -197,6 +214,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+k":
 		m.openPalette()
+		return m, nil
+	case "ctrl+g":
+		m.openAgentPicker(false)
 		return m, nil
 	case "ctrl+l":
 		return m, m.openModelPicker()

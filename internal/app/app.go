@@ -79,6 +79,19 @@ func Run(ctx context.Context, cfg Config) error {
 	opts.Cwd = cfg.Cwd
 	opts.Dark = lipgloss.HasDarkBackground()
 	opts.SkipPermissions = cfg.SkipPermissions
+	opts.StartAgent = func(_ context.Context, profile agent.Profile) (*acp.Client, error) {
+		bin := profile.Bin
+		if cfg.Bin != "" {
+			bin = cfg.Bin
+		}
+		return acp.Start(ctx, bin, profile.LaunchArgs(cfg.SkipPermissions), nil)
+	}
+	opts.SaveAgent = func(id string) error {
+		return agent.SaveLastUsed(cfg.Home, id)
+	}
+	opts.DiscoverSkills = func(profile agent.Profile) []skills.Skill {
+		return skills.Discover(profile.SkillRoots(cfg.Cwd, cfg.Home))
+	}
 	prog := tea.NewProgram(tui.New(cfg.Profile, client, opts, all, presets), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := prog.Run(); err != nil {
 		return fmt.Errorf(i18n.T("interface: %w", "interface: %w"), err)

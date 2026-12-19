@@ -65,6 +65,9 @@ func (s *sessionState) refilter() {
 func (m *Model) updateSessions(msg tea.KeyMsg) tea.Cmd {
 	s := &m.sessions
 	switch msg.String() {
+	case "ctrl+g":
+		m.openAgentPicker(true)
+		return nil
 	case "esc":
 		m.closeOverlay()
 		if m.sessionID == "" {
