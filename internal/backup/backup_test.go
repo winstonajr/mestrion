@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
+
 	"github.com/winstonajr/mestrion/internal/agent"
 )
 
@@ -378,6 +380,75 @@ func TestCreateKeepsAuthWhenRequested(t *testing.T) {
 	if len(res.Warnings) == 0 {
 		// The outside-home symlink should at least have been reported.
 		t.Log("no warnings (unexpected but harmless)")
+	}
+}
+
+func TestEncryptedBackupRestoresWithPassphrase(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{"theme":"dark"}`)
+	recipient, err := age.NewScryptRecipient("correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient.SetWorkFactor(10)
+	identity, err := age.NewScryptIdentity("correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz.age")
+	created, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+		Recipients: []age.Recipient{recipient},
+	})
+	if err != nil {
+		t.Fatalf("Create encrypted backup: %v", err)
+	}
+	if !created.Manifest.Encrypted {
+		t.Fatal("encrypted flag is missing from the manifest")
+	}
+	encrypted, err := IsEncrypted(archive)
+	if err != nil || !encrypted {
+		t.Fatalf("IsEncrypted() = %v, %v", encrypted, err)
+	}
+	dest := t.TempDir()
+	result, err := Restore(RestoreOptions{Archive: archive, Home: dest, Identities: []age.Identity{identity}})
+	if err != nil {
+		t.Fatalf("Restore encrypted backup: %v", err)
+	}
+	if !result.Manifest.Encrypted {
+		t.Fatal("restored manifest does not identify encryption")
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != `{"theme":"dark"}` {
+		t.Fatalf("restored file = %q, %v", got, err)
+	}
+
+	wrongIdentity, err := age.NewScryptIdentity("incorrect passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: t.TempDir(), Identities: []age.Identity{wrongIdentity}}); err == nil {
+		t.Fatal("wrong passphrase must not decrypt the backup")
+	}
+}
+
+func TestEncryptedBackupSupportsAgeRecipientKey(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{"model":"demo"}`)
+	identity, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "backup.age")
+	if _, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+		Recipients: []age.Recipient{identity.Recipient()},
+	}); err != nil {
+		t.Fatalf("Create recipient-encrypted backup: %v", err)
+	}
+	dest := t.TempDir()
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest, Identities: []age.Identity{identity}}); err != nil {
+		t.Fatalf("Restore with age identity: %v", err)
 	}
 }
 

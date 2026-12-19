@@ -13,16 +13,19 @@ import (
 	"path/filepath"
 	"strings"
 
+	"filippo.io/age"
+
 	"github.com/winstonajr/mestrion/internal/i18n"
 )
 
 // RestoreOptions configures a restore.
 type RestoreOptions struct {
-	Archive  string
-	Home     string
-	Force    bool
-	DryRun   bool
-	Progress func(done, total int) error
+	Archive    string
+	Home       string
+	Force      bool
+	DryRun     bool
+	Identities []age.Identity
+	Progress   func(done, total int) error
 }
 
 // RestoreResult reports what a restore did (or would do).
@@ -53,7 +56,7 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 		return RestoreResult{}, fmt.Errorf(i18n.T("restore: destination: %w", "restore: destino: %w"), err)
 	}
 
-	manifest, entries, err := scanArchive(opts.Archive)
+	manifest, entries, err := scanArchive(opts.Archive, opts.Identities)
 	if err != nil {
 		return RestoreResult{}, err
 	}
@@ -98,7 +101,7 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 		return res, nil
 	}
 
-	_, _, tr, closeFn, err := openTar(opts.Archive)
+	_, _, tr, closeFn, err := openTar(opts.Archive, opts.Identities)
 	if err != nil {
 		return res, err
 	}
@@ -156,8 +159,8 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 	return res, nil
 }
 
-func scanArchive(file string) (Manifest, []archiveEntry, error) {
-	_, _, tr, closeFn, err := openTar(file)
+func scanArchive(file string, identities []age.Identity) (Manifest, []archiveEntry, error) {
+	_, _, tr, closeFn, err := openTar(file, identities)
 	if err != nil {
 		return Manifest{}, nil, err
 	}
@@ -223,12 +226,17 @@ func scanArchive(file string) (Manifest, []archiveEntry, error) {
 	return manifest, entries, nil
 }
 
-func openTar(file string) (*os.File, *gzip.Reader, *tar.Reader, func(), error) {
+func openTar(file string, identities []age.Identity) (*os.File, *gzip.Reader, *tar.Reader, func(), error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("restore: abrir %s: %w", file, err)
 	}
-	gz, err := gzip.NewReader(f)
+	archive, err := archiveReader(f, identities)
+	if err != nil {
+		f.Close()
+		return nil, nil, nil, nil, err
+	}
+	gz, err := gzip.NewReader(archive)
 	if err != nil {
 		f.Close()
 		return nil, nil, nil, nil, fmt.Errorf("restore: gzip: %w", err)

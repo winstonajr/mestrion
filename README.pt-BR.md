@@ -164,14 +164,20 @@ mestrion backup                               # todos os agentes -> mestrion-bac
 mestrion backup -o pc-antigo.tar.gz           # escolhe o arquivo de saída
 mestrion backup -agents claude,codex          # subconjunto de agentes (ou "all")
 mestrion backup --include-auth                # inclui tokens de login (excluídos por padrão)
+mestrion backup --encrypt                     # criptografa com senha (solicitada sem eco)
+mestrion backup --recipient age1...            # criptografa para uma chave pública age
 mestrion restore pc-antigo.tar.gz             # restaura na home atual
+mestrion restore pc-antigo.tar.gz.age         # solicita a senha age
+mestrion restore --identity chave.txt pc-antigo.tar.gz.age # descriptografa com arquivo de identidade age
 mestrion restore --dest /mnt/pc2 --dry-run backup.tar.gz   # simula sem gravar
 mestrion restore --dest /alvo --force backup.tar.gz        # sobrescreve arquivos existentes
 ```
 
-Opções do backup: `-o <arquivo>` (arquivo de saída), `-agents <lista>` (separada por vírgula, padrão todos), `--include-auth`, `--force` (sobrescreve o arquivo de saída).
+`--encrypt` usa uma senha age scrypt, solicitada duas vezes sem eco; `--recipient` criptografa para um destinatário público age e implica `--encrypt`. A restauração detecta arquivos criptografados automaticamente e solicita a senha, ou aceita um arquivo de identidade age com `--identity`. Proteja senhas e arquivos de identidade separadamente do backup. Recomenda-se combinar `--include-auth` com criptografia; o comando avisa quando dados de autenticação são incluídos.
 
-Opções da restauração: `--dest <dir>` (destino, padrão home do usuário), `--force` (sobrescreve caminhos existentes), `--dry-run` (só informa contagens e tamanhos).
+Opções do backup: `-o <arquivo>` (arquivo de saída), `-agents <lista>` (separada por vírgula, padrão todos), `--include-auth`, `--encrypt`, `--recipient <age1...>`, `--force` (sobrescreve o arquivo de saída).
+
+Opções da restauração: `--dest <dir>` (destino, padrão home do usuário), `--identity <arquivo>` (identidade age para backups criptografados para destinatário), `--force` (sobrescreve caminhos existentes), `--dry-run` (só informa contagens e tamanhos).
 
 O que entra no arquivo (caminhos relativos ao diretório home):
 
