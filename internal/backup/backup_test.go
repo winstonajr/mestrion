@@ -536,6 +536,29 @@ func TestRestoreRejectsSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestRestoreRefusesPreexistingSymlinkParent(t *testing.T) {
+	outside := t.TempDir()
+	marker := filepath.Join(outside, "marker")
+	writeFile(t, marker, "unchanged")
+	home := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(home, ".copilot")); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "symlink-parent.tar.gz")
+	makeArchive(t, archive, Format, map[string]string{
+		"files/.copilot/config.json": `{"unexpected":true}`,
+	})
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: home, Force: true}); err == nil {
+		t.Fatal("restore through a pre-existing symlink parent should fail")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "config.json")); !os.IsNotExist(err) {
+		t.Fatalf("restore wrote outside the selected home, stat error: %v", err)
+	}
+	if got, err := os.ReadFile(marker); err != nil || string(got) != "unchanged" {
+		t.Fatalf("outside marker changed: %q, %v", got, err)
+	}
+}
+
 func TestRestoreRejectsWrongFormat(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "bad.tar.gz")
 	makeArchive(t, archive, "other/v9", nil)
