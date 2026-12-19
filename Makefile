@@ -17,7 +17,7 @@ LDFLAGS := -s -w \
 COVERAGE := coverage.out
 
 .DEFAULT_GOAL := help
-.PHONY: help build run install uninstall test test-race coverage vet fmt fmt-check lint tidy tidy-check check clean
+.PHONY: help build build-fakeagent demos run install uninstall test test-race coverage vet fmt fmt-check lint tidy tidy-check check clean
 
 help: ## Lista os targets disponíveis
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -25,6 +25,25 @@ help: ## Lista os targets disponíveis
 build: ## Compila o binário em bin/mestrion
 	@mkdir -p $(BIN_DIR)
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/$(APP)
+
+build-fakeagent: ## Compila o agente ACP fake para testes e demos
+	@mkdir -p $(BIN_DIR)
+	$(GO) build -trimpath -o $(BIN_DIR)/fakeagent ./cmd/fakeagent
+
+demos: build build-fakeagent ## Gera os GIFs de demonstração usando VHS e o agente fake
+	@command -v vhs >/dev/null 2>&1 || { echo "VHS is required; install https://github.com/charmbracelet/vhs"; exit 1; }
+	@set -eu; demo_dir=$$(mktemp -d "$${TMPDIR:-/tmp}/mestrion-demos.XXXXXX"); \
+	trap 'rm -rf "$$demo_dir"' EXIT; \
+	mkdir -p "$$demo_dir/bin" "$$demo_dir/home"; \
+	cp -R testdata/demo-home/. "$$demo_dir/home/"; \
+	ln -s "$(CURDIR)/$(BIN)" "$$demo_dir/bin/msn"; \
+	for bin in claude-agent-acp codex-acp agy opencode copilot; do \
+		ln -s "$(CURDIR)/$(BIN_DIR)/fakeagent" "$$demo_dir/bin/$$bin"; \
+	done; \
+	PATH="$$demo_dir/bin:$$PATH" HOME="$$demo_dir/home" MESTRION_AGENT=claude MESTRION_LANG=en \
+		vhs docs/media/tapes/demo-backup.tape; \
+	PATH="$$demo_dir/bin:$$PATH" HOME="$$demo_dir/home" MESTRION_AGENT=claude MESTRION_LANG=en \
+		vhs docs/media/tapes/demo-tui.tape
 
 run: build ## Executa o binário (use ARGS="..." para passar flags)
 	$(BIN) $(ARGS)

@@ -71,9 +71,10 @@ func Serve(r io.Reader, w io.Writer) error {
 				},
 				"modes": map[string]any{
 					"currentModeId": "default",
-					"availableModes": []any{map[string]string{
-						"id": "default", "name": "Default",
-					}},
+					"availableModes": []any{
+						map[string]string{"id": "default", "name": "Default"},
+						map[string]string{"id": "plan", "name": "Plan"},
+					},
 				},
 			}
 		case "session/load":
