@@ -34,6 +34,7 @@ func (m *Model) modeLabel(id string) string {
 
 func (m *Model) actions() []action {
 	acts := []action{
+		{"agent", tr("Switch agent", "Trocar agente"), "ctrl+g", func(m *Model) tea.Cmd { m.openAgentPicker(false); return nil }},
 		{"model", tr("Switch model", "Trocar modelo"), "ctrl+l", (*Model).openModelPicker},
 		{"skills", tr("Attach skills", "Anexar skills"), "ctrl+s", func(m *Model) tea.Cmd { m.openPicker(); return nil }},
 		{tr("sessions", "sessoes"), tr("Resume session", "Retomar sessão"), "ctrl+r", (*Model).openSessions},
@@ -58,12 +59,13 @@ func (m *Model) localCommands() []acp.Command {
 		}
 	}
 	out = append(out, acp.Command{Name: "modelo", Description: tr("Switch model", "Trocar modelo")})
+	out = append(out, acp.Command{Name: "agente", Description: tr("Switch agent", "Trocar agente")})
 	return out
 }
 
 func (m *Model) isLocal(name string) bool {
 	for _, a := range m.actions() {
-		if a.slash == name || (a.slash == "model" && name == "modelo") {
+		if a.slash == name || (a.slash == "model" && name == "modelo") || (a.slash == "agent" && name == "agente") {
 			return true
 		}
 	}

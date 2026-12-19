@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -22,6 +23,8 @@ const (
 	overlayPermission
 	overlayPalette
 	overlayModel
+	overlayAgents
+	overlayAgentConfirm
 )
 
 type Options struct {
@@ -34,6 +37,9 @@ type Options struct {
 	Preset          string
 	SkipPermissions bool
 	Dark            bool
+	StartAgent      func(context.Context, agent.Profile) (*acp.Client, error)
+	SaveAgent       func(string) error
+	DiscoverSkills  func(agent.Profile) []skills.Skill
 }
 
 type Model struct {
@@ -57,28 +63,32 @@ type Model struct {
 	pending    []string
 	loaded     map[string]bool
 
-	tr        *transcript
-	vp        viewport.Model
-	input     textarea.Model
-	ready     bool
-	width     int
-	height    int
-	busy      bool
-	failed    bool
-	started   time.Time
-	doneUntil time.Time
-	frame     int
-	quitArm   bool
-	notice    string
-	noticeEnd time.Time
-	sugg      []acp.Command
-	suggIdx   int
-	overlay   overlay
-	pk        pickerState
-	sessions  sessionState
-	pal       paletteState
-	mp        modelPicker
-	perms     []acp.PermissionEvent
+	tr                      *transcript
+	vp                      viewport.Model
+	input                   textarea.Model
+	ready                   bool
+	width                   int
+	height                  int
+	busy                    bool
+	failed                  bool
+	started                 time.Time
+	doneUntil               time.Time
+	frame                   int
+	quitArm                 bool
+	notice                  string
+	noticeEnd               time.Time
+	sugg                    []acp.Command
+	suggIdx                 int
+	overlay                 overlay
+	pk                      pickerState
+	sessions                sessionState
+	pal                     paletteState
+	mp                      modelPicker
+	agents                  agentPicker
+	perms                   []acp.PermissionEvent
+	switching               bool
+	switchAfterPrompt       *agent.Profile
+	showSessionsAfterSwitch bool
 }
 
 func New(profile agent.Profile, client *acp.Client, opts Options, all []skills.Skill, presets *skills.Presets) *Model {
@@ -118,6 +128,7 @@ func New(profile agent.Profile, client *acp.Client, opts Options, all []skills.S
 		pk:         newPickerState(),
 		sessions:   newSessionState(),
 		pal:        newPaletteState(),
+		agents:     newAgentPicker(),
 	}
 	if opts.Preset != "" {
 		m.addPending(presets.Get(opts.Preset)...)
@@ -126,8 +137,11 @@ func New(profile agent.Profile, client *acp.Client, opts Options, all []skills.S
 }
 
 type (
-	eventMsg     struct{ ev acp.Event }
-	eventsClosed struct{}
+	eventMsg struct {
+		client *acp.Client
+		ev     acp.Event
+	}
+	eventsClosed struct{ client *acp.Client }
 	sessionMsg   struct {
 		state  acp.SessionState
 		loaded bool
@@ -141,19 +155,27 @@ type (
 		res acp.PromptResult
 		err error
 	}
-	opErrMsg     struct{ err error }
+	opErrMsg        struct{ err error }
+	agentStartedMsg struct {
+		profile     agent.Profile
+		client      *acp.Client
+		state       acp.SessionState
+		contextSent string
+		err         error
+	}
 	tickMsg      struct{}
 	quitResetMsg struct{}
 )
 
 func (m *Model) waitEvent() tea.Cmd {
-	ch := m.client.Events()
+	client := m.client
+	ch := client.Events()
 	return func() tea.Msg {
 		ev, ok := <-ch
 		if !ok {
-			return eventsClosed{}
+			return eventsClosed{client: client}
 		}
-		return eventMsg{ev}
+		return eventMsg{client: client, ev: ev}
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/winstonajr/mestrion/internal/acp"
+	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/skills"
 )
 
@@ -56,10 +57,31 @@ func (m *Model) extractSkills(text string) (string, []string) {
 func (m *Model) runLocalCommand(raw string) (tea.Cmd, bool) {
 	name, ok := strings.CutPrefix(raw, "/")
 	if !ok || strings.ContainsAny(name, " \n") {
+		fields := strings.Fields(name)
+		if len(fields) == 2 && (fields[0] == "agent" || fields[0] == "agente") {
+			m.input.Reset()
+			m.sugg = nil
+			m.layout()
+			profile, found := agent.Lookup(fields[1])
+			if !found {
+				m.flash(trf("Unknown agent code or ID: %s", "Código ou ID de agente desconhecido: %s", fields[1]))
+				return nil, true
+			}
+			if !profile.Installed() {
+				m.flash(trf("%s is unavailable; install %s and retry.", "%s está indisponível; instale %s e tente novamente.", profile.Name, profile.Bin))
+				return nil, true
+			}
+			if profile.ID == m.profile.ID {
+				m.flash(tr("That agent is already active.", "Esse agente já está ativo."))
+				return nil, true
+			}
+			m.chooseAgent(profile)
+			return nil, true
+		}
 		return nil, false
 	}
 	for _, a := range m.actions() {
-		if a.slash == name || (a.slash == "model" && name == "modelo") {
+		if a.slash == name || (a.slash == "model" && name == "modelo") || (a.slash == "agent" && name == "agente") {
 			m.input.Reset()
 			m.sugg = nil
 			m.layout()
