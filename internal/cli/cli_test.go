@@ -158,3 +158,17 @@ func TestBackupListPrintsManifestAndEntries(t *testing.T) {
 		t.Fatalf("backup listing missing metadata or entry: %q", out.String())
 	}
 }
+
+func TestBackupWarnsWhenIncludingAuth(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("MESTRION_LANG", "en")
+	var stdout, stderr bytes.Buffer
+	archive := filepath.Join(home, "auth-backup.tar.gz")
+	if err := runBackup([]string{"--include-auth", "-o", archive}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "--include-auth") || !strings.Contains(stderr.String(), "WARNING") {
+		t.Fatalf("missing authentication warning: %q", stderr.String())
+	}
+}
