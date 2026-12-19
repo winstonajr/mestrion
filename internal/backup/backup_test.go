@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -149,14 +150,22 @@ INSERT INTO threads VALUES ('t1','codex session');
 func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	home := buildFakeHome(t)
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	var backupProgressDone, backupProgressTotal int
 	res, err := Create(Options{
 		Home:          home,
 		Agents:        agent.All(),
 		IncludeShared: true,
 		Output:        archive,
+		Progress: func(done, total int) error {
+			backupProgressDone, backupProgressTotal = done, total
+			return nil
+		},
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
+	}
+	if backupProgressTotal == 0 || backupProgressDone != backupProgressTotal {
+		t.Fatalf("backup progress ended at %d/%d", backupProgressDone, backupProgressTotal)
 	}
 	if res.Size == 0 || res.Manifest.Format != Format {
 		t.Fatalf("unexpected result: %+v", res)
@@ -251,9 +260,20 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	}
 
 	// Real restore.
-	rr, err := Restore(RestoreOptions{Archive: archive, Home: dest})
+	var restoreProgressDone, restoreProgressTotal int
+	rr, err := Restore(RestoreOptions{
+		Archive: archive,
+		Home:    dest,
+		Progress: func(done, total int) error {
+			restoreProgressDone, restoreProgressTotal = done, total
+			return nil
+		},
+	})
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
+	}
+	if restoreProgressTotal == 0 || restoreProgressDone != restoreProgressTotal {
+		t.Fatalf("restore progress ended at %d/%d", restoreProgressDone, restoreProgressTotal)
 	}
 	if rr.Files == 0 || rr.Symlinks == 0 {
 		t.Errorf("restore result: %+v", rr)
@@ -286,6 +306,44 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	}
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest, Force: true}); err != nil {
 		t.Errorf("force restore: %v", err)
+	}
+}
+
+func TestProgressCallbackErrorsAbortBackupAndRestore(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{}`)
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	progressErr := errors.New("progress output failed")
+
+	_, err := Create(Options{
+		Home:   home,
+		Agents: []agent.Profile{agent.Claude()},
+		Output: archive,
+		Progress: func(int, int) error {
+			return progressErr
+		},
+	})
+	if !errors.Is(err, progressErr) {
+		t.Fatalf("Create error = %v, want progress error", err)
+	}
+	if _, err := os.Stat(archive); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed backup left an archive behind: %v", err)
+	}
+
+	if _, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+	}); err != nil {
+		t.Fatalf("Create archive for restore test: %v", err)
+	}
+	_, err = Restore(RestoreOptions{
+		Archive: archive,
+		Home:    t.TempDir(),
+		Progress: func(int, int) error {
+			return progressErr
+		},
+	})
+	if !errors.Is(err, progressErr) {
+		t.Fatalf("Restore error = %v, want progress error", err)
 	}
 }
 

@@ -39,6 +39,7 @@ type Options struct {
 	IncludeAuth   bool
 	Output        string
 	Force         bool
+	Progress      func(done, total int) error
 }
 
 // AgentSummary is the per-agent section of the manifest.
@@ -178,7 +179,7 @@ func Create(opts Options) (Result, error) {
 		return Result{}, fmt.Errorf(i18n.T("backup: manifest: %w", "backup: manifesto: %w"), err)
 	}
 
-	for _, it := range items {
+	for i, it := range items {
 		hdr := &tar.Header{
 			Name:    it.name,
 			Mode:    int64(it.mode.Perm()),
@@ -212,6 +213,11 @@ func Create(opts Options) (Result, error) {
 			src.Close()
 			if copyErr != nil {
 				return Result{}, fmt.Errorf(i18n.T("backup: read %s (%d/%d bytes): %w", "backup: ler %s (%d/%d bytes): %w"), it.rel, n, it.size, copyErr)
+			}
+		}
+		if opts.Progress != nil {
+			if err := opts.Progress(i+1, len(items)); err != nil {
+				return Result{}, fmt.Errorf(i18n.T("backup: progress: %w", "backup: progresso: %w"), err)
 			}
 		}
 	}
