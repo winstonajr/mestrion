@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
+
 	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/i18n"
 	"github.com/winstonajr/mestrion/internal/version"
@@ -37,6 +39,7 @@ type Options struct {
 	Agents        []agent.Profile
 	IncludeShared bool
 	IncludeAuth   bool
+	Recipients    []age.Recipient
 	Output        string
 	Force         bool
 	Progress      func(done, total int) error
@@ -57,6 +60,7 @@ type Manifest struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	Hostname    string         `json:"hostname,omitempty"`
 	IncludeAuth bool           `json:"include_auth"`
+	Encrypted   bool           `json:"encrypted,omitempty"`
 	Agents      []AgentSummary `json:"agents"`
 	Files       int            `json:"files"`
 	Bytes       int64          `json:"bytes"`
@@ -123,6 +127,7 @@ func Create(opts Options) (Result, error) {
 		Version:     version.String(),
 		CreatedAt:   now,
 		IncludeAuth: opts.IncludeAuth,
+		Encrypted:   len(opts.Recipients) > 0,
 	}
 	if host, err := os.Hostname(); err == nil {
 		manifest.Hostname = host
@@ -158,7 +163,22 @@ func Create(opts Options) (Result, error) {
 		}
 	}()
 
-	gz, err := gzip.NewWriterLevel(f, gzip.BestSpeed)
+	var archiveWriter io.Writer = f
+	var encryptedWriter io.WriteCloser
+	encryptedClosed := false
+	defer func() {
+		if encryptedWriter != nil && !encryptedClosed {
+			_ = encryptedWriter.Close()
+		}
+	}()
+	if len(opts.Recipients) > 0 {
+		encryptedWriter, err = age.Encrypt(f, opts.Recipients...)
+		if err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: age encryption: %w", "backup: criptografia age: %w"), err)
+		}
+		archiveWriter = encryptedWriter
+	}
+	gz, err := gzip.NewWriterLevel(archiveWriter, gzip.BestSpeed)
 	if err != nil {
 		return Result{}, fmt.Errorf("backup: gzip: %w", err)
 	}
@@ -227,6 +247,12 @@ func Create(opts Options) (Result, error) {
 	}
 	if err := gz.Close(); err != nil {
 		return Result{}, fmt.Errorf(i18n.T("backup: close gzip: %w", "backup: fechar gzip: %w"), err)
+	}
+	if encryptedWriter != nil {
+		if err := encryptedWriter.Close(); err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: close age encryption: %w", "backup: fechar criptografia age: %w"), err)
+		}
+		encryptedClosed = true
 	}
 	if err := f.Close(); err != nil {
 		return Result{}, fmt.Errorf(i18n.T("backup: close file: %w", "backup: fechar arquivo: %w"), err)

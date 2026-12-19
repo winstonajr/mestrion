@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
+	"golang.org/x/term"
+
 	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/backup"
 	"github.com/winstonajr/mestrion/internal/i18n"
@@ -18,9 +21,11 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet(commandName()+" backup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		output      = fs.String("o", "", i18n.T("output .tar.gz file (default: mestrion-backup-YYYYMMDD-HHMMSS.tar.gz)", "arquivo de saída .tar.gz (padrão: mestrion-backup-AAAAMMDD-HHMMSS.tar.gz)"))
+		output      = fs.String("o", "", i18n.T("output .tar.gz or .tar.gz.age file", "arquivo de saída .tar.gz ou .tar.gz.age"))
 		agentsFlag  = fs.String("agents", strings.Join(agent.Names(), ","), i18n.T("comma-separated agents to include", "agentes a incluir, separados por vírgula"))
 		includeAuth = fs.Bool("include-auth", false, i18n.T("include login tokens and credentials (excluded by default)", "inclui tokens e credenciais de login (por padrão ficam de fora)"))
+		encrypt     = fs.Bool("encrypt", false, i18n.T("encrypt the archive with an age passphrase", "criptografa o arquivo com uma senha age"))
+		recipient   = fs.String("recipient", "", i18n.T("encrypt for an age public recipient (implies --encrypt)", "criptografa para um destinatário age público (implica --encrypt)"))
 		force       = fs.Bool("force", false, i18n.T("overwrite the output file if it already exists", "sobrescreve o arquivo de saída se já existir"))
 	)
 	fs.Usage = func() {
@@ -41,13 +46,31 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *includeAuth {
+		if *encrypt || *recipient != "" {
+			fmt.Fprintln(stderr, i18n.T(
+				"WARNING: this encrypted backup includes login credentials. Protect the passphrase or identity carefully.",
+				"AVISO: este backup criptografado inclui credenciais de login. Proteja a senha ou identidade com cuidado.",
+			))
+		} else {
+			fmt.Fprintln(stderr, i18n.T(
+				"WARNING: this backup includes login credentials. Protect it carefully; consider --encrypt.",
+				"AVISO: este backup inclui credenciais de login. Proteja-o com cuidado; considere usar --encrypt.",
+			))
+		}
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
+	encrypted := *encrypt || *recipient != ""
 	out := *output
 	if out == "" {
-		out = "mestrion-backup-" + time.Now().Format("20060102-150405") + ".tar.gz"
+		extension := ".tar.gz"
+		if encrypted {
+			extension += ".age"
+		}
+		out = "mestrion-backup-" + time.Now().Format("20060102-150405") + extension
 	}
 	if !*force {
 		if _, err := os.Stat(out); err == nil {
@@ -59,11 +82,30 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
+	var recipients []age.Recipient
+	if *recipient != "" {
+		parsed, err := age.ParseX25519Recipient(*recipient)
+		if err != nil {
+			return fmt.Errorf(i18n.T("invalid age recipient: %w", "destinatário age inválido: %w"), err)
+		}
+		recipients = append(recipients, parsed)
+	} else if *encrypt {
+		passphrase, err := readAgePassphrase(stderr, true)
+		if err != nil {
+			return err
+		}
+		parsed, err := age.NewScryptRecipient(passphrase)
+		if err != nil {
+			return fmt.Errorf(i18n.T("create age passphrase recipient: %w", "criar destinatário com senha age: %w"), err)
+		}
+		recipients = append(recipients, parsed)
+	}
 	res, err := backup.Create(backup.Options{
 		Home:          home,
 		Agents:        profiles,
 		IncludeShared: true,
 		IncludeAuth:   *includeAuth,
+		Recipients:    recipients,
 		Output:        out,
 		Force:         *force,
 		Progress:      progress,
@@ -81,6 +123,9 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	}
 
 	fmt.Fprintln(stdout, i18n.F("Backup created: %s (%s)", "Backup criado: %s (%s)", res.Path, humanBytes(res.Size)))
+	if res.Manifest.Encrypted {
+		fmt.Fprintln(stdout, i18n.T("Archive encrypted with age.", "Arquivo criptografado com age."))
+	}
 	for _, a := range res.Manifest.Agents {
 		fmt.Fprintln(stdout, fmt.Sprintf("  %-14s %s, %s", a.ID,
 			i18n.N(a.Files, "%d file", "%d files", "%d arquivo", "%d arquivos"),
@@ -102,12 +147,13 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet(commandName()+" restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		dest   = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
-		force  = fs.Bool("force", false, i18n.T("overwrite files that already exist at the destination", "sobrescreve arquivos que já existem no destino"))
-		dryRun = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
+		dest     = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
+		force    = fs.Bool("force", false, i18n.T("overwrite files that already exist at the destination", "sobrescreve arquivos que já existem no destino"))
+		dryRun   = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
+		identity = fs.String("identity", "", i18n.T("age identity file for decrypting recipient-encrypted backups", "arquivo de identidade age para descriptografar backups com destinatário"))
 	)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz>\n\nRestores configuration, skills and session history from a backup.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz>\n\nRestaura configurações, skills e históricos de sessão de um backup.\n\nOpções:\n"))
+		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz[.age]>\n\nRestores configuration, skills and session history from a backup. Encrypted age backups prompt for a passphrase; use --identity for recipient-encrypted backups.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz[.age]>\n\nRestaura configurações, skills e históricos de sessão de um backup. Backups age criptografados pedem uma senha; use --identity para backups criptografados para destinatário.\n\nOpções:\n"))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -135,12 +181,44 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
+	encrypted, err := backup.IsEncrypted(archive)
+	if err != nil {
+		return err
+	}
+	var identities []age.Identity
+	if encrypted {
+		if *identity != "" {
+			data, err := os.ReadFile(*identity)
+			if err != nil {
+				return fmt.Errorf(i18n.T("read age identity: %w", "ler identidade age: %w"), err)
+			}
+			identities, err = age.ParseIdentities(strings.NewReader(string(data)))
+			if err != nil {
+				return fmt.Errorf(i18n.T("parse age identity: %w", "interpretar identidade age: %w"), err)
+			}
+			if len(identities) == 0 {
+				return errors.New(i18n.T("age identity file contains no usable identities", "o arquivo de identidade age não contém identidades válidas"))
+			}
+		} else {
+			passphrase, err := readAgePassphrase(stderr, false)
+			if err != nil {
+				return err
+			}
+			identity, err := age.NewScryptIdentity(passphrase)
+			if err != nil {
+				return fmt.Errorf(i18n.T("create age passphrase identity: %w", "criar identidade de senha age: %w"), err)
+			}
+			identities = append(identities, identity)
+		}
+	}
+
 	res, err := backup.Restore(backup.RestoreOptions{
-		Archive:  archive,
-		Home:     home,
-		Force:    *force,
-		DryRun:   *dryRun,
-		Progress: progress,
+		Archive:    archive,
+		Home:       home,
+		Force:      *force,
+		DryRun:     *dryRun,
+		Identities: identities,
+		Progress:   progress,
 	})
 	if len(res.Conflicts) > 0 {
 		for i, c := range res.Conflicts {
@@ -179,6 +257,39 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		))
 	}
 	return nil
+}
+
+func readAgePassphrase(stderr io.Writer, confirm bool) (string, error) {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return "", errors.New(i18n.T(
+			"age passphrase prompt requires a terminal; use --recipient when creating the backup or --identity when restoring.",
+			"o prompt de senha age exige um terminal; use --recipient ao criar o backup ou --identity ao restaurar.",
+		))
+	}
+	fmt.Fprint(stderr, i18n.T("Age passphrase: ", "Senha age: "))
+	first, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(stderr)
+	if err != nil {
+		return "", fmt.Errorf(i18n.T("read age passphrase: %w", "ler senha age: %w"), err)
+	}
+	defer clear(first)
+	if len(first) == 0 {
+		return "", errors.New(i18n.T("age passphrase cannot be empty", "a senha age não pode ficar vazia"))
+	}
+	if !confirm {
+		return string(first), nil
+	}
+	fmt.Fprint(stderr, i18n.T("Confirm age passphrase: ", "Confirme a senha age: "))
+	second, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(stderr)
+	if err != nil {
+		return "", fmt.Errorf(i18n.T("read age passphrase confirmation: %w", "ler confirmação da senha age: %w"), err)
+	}
+	defer clear(second)
+	if string(first) != string(second) {
+		return "", errors.New(i18n.T("age passphrases do not match", "as senhas age não correspondem"))
+	}
+	return string(first), nil
 }
 
 func resolveProfiles(csv string) ([]agent.Profile, error) {
