@@ -117,6 +117,7 @@ mestrion --agent opencode \
 mestrion --preset backend                   # anexa um preset de skills à primeira mensagem
 mestrion --dangerously-skip-permissions      # aprova pedidos de permissão automaticamente
 mestrion --list-skills                      # lista as skills encontradas e sai
+mestrion doctor --json                      # verifica agentes e prontidão para backup
 mestrion --version
 mestrion --lang pt-BR
 mestrion cc               # abre o Claude Code
@@ -149,6 +150,10 @@ Atalhos de agentes: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode) 
 | `-h`, `--help` | Mostra o uso e os agentes disponíveis |
 
 Ordem de seleção do agente: `--agent` / `-a`, `MESTRION_AGENT`, o último agente usado com sucesso em `~/.config/mestrion/config.json` e, por fim, o primeiro agente instalado na ordem de preferência. O arquivo de configuração é gravado com permissão `0600`.
+
+### Doctor
+
+`mestrion doctor` informa binários de agentes instalados, a versão retornada, presença de arquivos de credenciais (sem lê-los ou exibi-los), estimativa de bytes do backup, disponibilidade do SQLite e avisos. A presença do arquivo não confirma que o agente esteja autenticado. Use `mestrion doctor --json` para saída legível por máquina.
 
 ## Backup e Restauração
 

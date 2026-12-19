@@ -117,6 +117,7 @@ mestrion --agent opencode \
 mestrion --preset backend                   # attach a saved skill preset to the first message
 mestrion --dangerously-skip-permissions      # auto-approve permission requests
 mestrion --list-skills                      # list discovered skills and exit
+mestrion doctor --json                      # inspect local agent and backup readiness
 mestrion --version
 mestrion --lang pt-BR
 mestrion cc               # launch Claude Code
@@ -149,6 +150,10 @@ Agent shortcuts: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode), an
 | `-h`, `--help` | Show usage and available agents |
 
 Agent selection precedence: `--agent` / `-a`, `MESTRION_AGENT`, the last successfully used agent in `~/.config/mestrion/config.json`, then the first installed agent in preference order. The config file is written with mode `0600`.
+
+### Doctor
+
+`mestrion doctor` reports installed agent binaries, their version output, detected credential-file presence (without reading or printing credentials), estimated archive bytes, SQLite availability, and backup warnings. Credential-file presence does not verify that an agent is currently authenticated. Use `mestrion doctor --json` for machine-readable output.
 
 ## Backup and Restore
 
