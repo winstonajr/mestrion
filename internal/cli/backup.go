@@ -23,13 +23,20 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	var (
 		output      = fs.String("o", "", i18n.T("output .tar.gz or .tar.gz.age file", "arquivo de saída .tar.gz ou .tar.gz.age"))
 		agentsFlag  = fs.String("agents", strings.Join(agent.Names(), ","), i18n.T("comma-separated agents to include", "agentes a incluir, separados por vírgula"))
+		listFile    = fs.String("list", "", i18n.T("inspect an archive without extracting it", "inspeciona um arquivo sem extraí-lo"))
 		includeAuth = fs.Bool("include-auth", false, i18n.T("include login tokens and credentials (excluded by default)", "inclui tokens e credenciais de login (por padrão ficam de fora)"))
 		encrypt     = fs.Bool("encrypt", false, i18n.T("encrypt the archive with an age passphrase", "criptografa o arquivo com uma senha age"))
 		recipient   = fs.String("recipient", "", i18n.T("encrypt for an age public recipient (implies --encrypt)", "criptografa para um destinatário age público (implica --encrypt)"))
 		force       = fs.Bool("force", false, i18n.T("overwrite the output file if it already exists", "sobrescreve o arquivo de saída se já existir"))
 	)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\n\nOptions:\n", " backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\n\nOpções:\n"))
+		fmt.Fprint(stderr, i18n.T(
+			"Usage: ",
+			"Uso: ",
+		), commandName(), i18n.T(
+			" backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\nUse --list <archive> to inspect an existing archive without extracting it.\n\nOptions:\n",
+			" backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\nUse --list <arquivo> para inspecionar um arquivo existente sem extraí-lo.\n\nOpções:\n",
+		))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -40,6 +47,9 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf(i18n.T("unexpected argument: %q (use -o to choose the output file)", "argumento inesperado: %q (use -o para escolher o arquivo de saída)"), fs.Arg(0))
+	}
+	if *listFile != "" {
+		return listBackup(*listFile, stdout)
 	}
 
 	profiles, err := resolveProfiles(*agentsFlag)
@@ -139,6 +149,46 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 			"Credentials and tokens were not included; log in again on the destination or use --include-auth.",
 			"Credenciais e tokens não foram incluídos; faça login de novo no destino ou use --include-auth.",
 		))
+	}
+	return nil
+}
+
+func listBackup(file string, stdout io.Writer) error {
+	manifest, entries, err := backup.Inspect(file)
+	if err != nil {
+		return err
+	}
+	auth := i18n.T("excluded", "excluída")
+	if manifest.IncludeAuth {
+		auth = i18n.T("included", "incluída")
+	}
+	fmt.Fprintln(stdout, i18n.F("Archive: %s", "Arquivo: %s", file))
+	fmt.Fprintln(stdout, i18n.F("Format: %s; created: %s; authentication: %s",
+		"Formato: %s; criado em: %s; autenticação: %s",
+		manifest.Format, manifest.CreatedAt.Format(time.RFC3339), auth))
+	for _, a := range manifest.Agents {
+		fmt.Fprintln(stdout, fmt.Sprintf("  %-12s %s, %s", a.ID,
+			i18n.N(a.Files, "%d file", "%d files", "%d arquivo", "%d arquivos"), humanBytes(a.Bytes)))
+	}
+	fmt.Fprintln(stdout, i18n.T("Entries:", "Entradas:"))
+	for _, entry := range entries {
+		typeName := entry.Type
+		switch entry.Type {
+		case "file":
+			typeName = i18n.T("file", "arquivo")
+		case "directory":
+			typeName = i18n.T("directory", "diretório")
+		case "symlink":
+			typeName = i18n.T("symlink", "symlink")
+		}
+		line := fmt.Sprintf("  %-10s %s", typeName, entry.Path)
+		if entry.Type == "file" {
+			line += " " + humanBytes(entry.Size)
+		}
+		if entry.Type == "symlink" {
+			line += " -> " + entry.LinkTarget
+		}
+		fmt.Fprintln(stdout, line)
 	}
 	return nil
 }

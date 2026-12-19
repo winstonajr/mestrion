@@ -166,6 +166,7 @@ mestrion backup -agents claude,codex          # subset of agents (or "all")
 mestrion backup --include-auth                # include login tokens (excluded by default)
 mestrion backup --encrypt                     # encrypt with a passphrase (prompted, not echoed)
 mestrion backup --recipient age1...            # encrypt for an age public key
+mestrion backup --list old-pc.tar.gz          # inspect without extracting
 mestrion restore old-pc.tar.gz                # restore into the current home
 mestrion restore old-pc.tar.gz.age            # prompt for the age passphrase
 mestrion restore --identity key.txt old-pc.tar.gz.age # decrypt with an age identity file
@@ -175,7 +176,7 @@ mestrion restore --dest /target --force backup.tar.gz      # overwrite existing 
 
 `--encrypt` uses an age scrypt passphrase, prompted twice without echo; `--recipient` encrypts to an age public recipient and implies `--encrypt`. Restore detects encrypted archives automatically and prompts for the passphrase, or accepts an age identity file with `--identity`. Protect passphrases and identity files separately from the archive. Combining `--include-auth` with encryption is recommended; the command warns when authentication data is included.
 
-Backup flags: `-o <file>` (output archive), `-agents <list>` (comma-separated, default all), `--include-auth`, `--encrypt`, `--recipient <age1...>`, `--force` (overwrite existing archive).
+Backup flags: `-o <file>` (output archive), `-agents <list>` (comma-separated, default all), `--include-auth`, `--encrypt`, `--recipient <age1...>`, `--force` (overwrite existing archive), and `--list <archive>` (inspect without extracting).
 
 Restore flags: `--dest <dir>` (destination, default user home), `--identity <file>` (age identity for recipient-encrypted archives), `--force` (overwrite existing paths), `--dry-run` (report counts and sizes only).
 
