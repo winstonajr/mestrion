@@ -543,3 +543,53 @@ func TestRestoreRejectsWrongFormat(t *testing.T) {
 		t.Fatalf("expected format error")
 	}
 }
+
+func TestInspectListsManifestAndContentsWithoutExtracting(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "inspect.tar.gz")
+	manifest := Manifest{
+		Format: Format, IncludeAuth: true,
+		Agents: []AgentSummary{{ID: "codex", Files: 1, Bytes: 5}},
+	}
+	f, err := os.Create(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: ManifestName, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: "files/.codex/config.toml", Mode: 0o600, Size: 5, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte("model")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	gotManifest, entries, err := Inspect(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotManifest.Format != Format || !gotManifest.IncludeAuth || len(gotManifest.Agents) != 1 {
+		t.Fatalf("unexpected manifest: %+v", gotManifest)
+	}
+	if len(entries) != 1 || entries[0].Path != ".codex/config.toml" || entries[0].Type != "file" || entries[0].Size != 5 {
+		t.Fatalf("unexpected entries: %+v", entries)
+	}
+}

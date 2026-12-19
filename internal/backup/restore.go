@@ -43,6 +43,59 @@ type archiveEntry struct {
 	typ byte
 }
 
+// ArchiveEntry describes one payload entry without extracting it.
+type ArchiveEntry struct {
+	Path       string
+	Type       string
+	Size       int64
+	LinkTarget string
+}
+
+// Inspect validates and lists a backup archive without extracting its files.
+func Inspect(file string) (Manifest, []ArchiveEntry, error) {
+	manifest, _, err := scanArchive(file, nil)
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	_, _, tr, closeFn, err := openTar(file, nil)
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	defer closeFn()
+
+	var entries []ArchiveEntry
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return Manifest{}, nil, fmt.Errorf(i18n.T("inspect: read %s: %w", "inspecionar: ler %s: %w"), file, err)
+		}
+		if hdr.Name == ManifestName {
+			continue
+		}
+		rel, err := cleanArchiveName(hdr.Name)
+		if err != nil {
+			return Manifest{}, nil, err
+		}
+		entry := ArchiveEntry{Path: rel, Size: hdr.Size}
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			entry.Type = "directory"
+		case tar.TypeReg:
+			entry.Type = "file"
+		case tar.TypeSymlink:
+			entry.Type = "symlink"
+			entry.LinkTarget = hdr.Linkname
+		default:
+			return Manifest{}, nil, fmt.Errorf(i18n.T("restore: unsupported entry type in %q", "restore: tipo de entrada não suportado em %q"), hdr.Name)
+		}
+		entries = append(entries, entry)
+	}
+	return manifest, entries, nil
+}
+
 // Restore extracts a backup archive into the destination home.
 func Restore(opts RestoreOptions) (RestoreResult, error) {
 	if opts.Home == "" {

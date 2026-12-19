@@ -11,6 +11,9 @@ import (
 
 	"filippo.io/age"
 	"golang.org/x/term"
+
+	"github.com/winstonajr/mestrion/internal/agent"
+	"github.com/winstonajr/mestrion/internal/backup"
 )
 
 func TestLanguageArgs(t *testing.T) {
@@ -128,5 +131,30 @@ func TestEncryptFlagExplainsTerminalRequirement(t *testing.T) {
 	err := Run(context.Background(), []string{"backup", "--encrypt", "-o", filepath.Join(t.TempDir(), "backup.age")}, &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "terminal") {
 		t.Fatalf("non-interactive --encrypt error = %v", err)
+	}
+}
+
+func TestBackupListPrintsManifestAndEntries(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	configPath := filepath.Join(home, ".copilot", "config.json")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, []byte(`{"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "inspect.tar.gz")
+	if _, err := backup.Create(backup.Options{
+		Home: home, Agents: []agent.Profile{agent.Copilot()}, Output: archive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runBackup([]string{"--list", archive}, &out, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Archive:") || !strings.Contains(out.String(), ".copilot/config.json") {
+		t.Fatalf("backup listing missing metadata or entry: %q", out.String())
 	}
 }
