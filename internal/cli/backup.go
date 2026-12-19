@@ -57,6 +57,10 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf(i18n.T("file %q already exists (use --force to overwrite)", "arquivo %q já existe (use --force para sobrescrever)"), out)
 		}
 	}
+	progress, err := terminalProgress(stderr)
+	if err != nil {
+		return err
+	}
 
 	res, err := backup.Create(backup.Options{
 		Home:          home,
@@ -65,6 +69,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		IncludeAuth:   *includeAuth,
 		Output:        out,
 		Force:         *force,
+		Progress:      progress,
 	})
 	const maxWarnings = 10
 	for i, w := range res.Warnings {
@@ -84,6 +89,9 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 			i18n.N(a.Files, "%d file", "%d files", "%d arquivo", "%d arquivos"),
 			humanBytes(a.Bytes)))
 	}
+	fmt.Fprintln(stdout, i18n.F("Summary: %d files, %s of source data, %d warning(s).",
+		"Resumo: %d arquivos, %s de dados de origem, %d aviso(s).",
+		res.Manifest.Files, humanBytes(res.Manifest.Bytes), len(res.Warnings)))
 	if !*includeAuth {
 		fmt.Fprintln(stdout, i18n.T(
 			"Credentials and tokens were not included; log in again on the destination or use --include-auth.",
@@ -128,12 +136,17 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 		}
 	}
+	progress, err := terminalProgress(stderr)
+	if err != nil {
+		return err
+	}
 
 	res, err := backup.Restore(backup.RestoreOptions{
-		Archive: archive,
-		Home:    home,
-		Force:   *force,
-		DryRun:  *dryRun,
+		Archive:  archive,
+		Home:     home,
+		Force:    *force,
+		DryRun:   *dryRun,
+		Progress: progress,
 	})
 	if len(res.Conflicts) > 0 {
 		for i, c := range res.Conflicts {
@@ -162,6 +175,9 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 			i18n.N(a.Files, "%d file", "%d files", "%d arquivo", "%d arquivos"),
 			humanBytes(a.Bytes)))
 	}
+	fmt.Fprintln(stdout, i18n.F("Summary: %d files, %d symlinks, %s; %d conflict(s).",
+		"Resumo: %d arquivos, %d symlinks, %s; %d conflito(s).",
+		res.Files, res.Symlinks, humanBytes(res.Bytes), len(res.Conflicts)))
 	if !res.Manifest.IncludeAuth {
 		fmt.Fprintln(stdout, i18n.T(
 			"This backup did not include credentials; if an agent asks you to log in, authenticate again.",
@@ -214,4 +230,35 @@ func humanBytes(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
+func terminalProgress(out io.Writer) (func(done, total int) error, error) {
+	file, ok := out.(*os.File)
+	if !ok {
+		return nil, nil
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf(i18n.T("inspect progress output: %w", "verificar saída de progresso: %w"), err)
+	}
+	if info.Mode()&os.ModeCharDevice == 0 {
+		return nil, nil
+	}
+	return func(done, total int) error {
+		if total <= 0 {
+			return nil
+		}
+		const width = 24
+		filled := done * width / total
+		bar := strings.Repeat("#", filled) + strings.Repeat("-", width-filled)
+		if _, err := fmt.Fprintf(file, "\r%s [%s] %d/%d",
+			i18n.T("Progress", "Progresso"), bar, done, total); err != nil {
+			return err
+		}
+		if done == total {
+			_, err := fmt.Fprintln(file)
+			return err
+		}
+		return nil
+	}, nil
 }

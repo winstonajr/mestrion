@@ -18,10 +18,11 @@ import (
 
 // RestoreOptions configures a restore.
 type RestoreOptions struct {
-	Archive string
-	Home    string
-	Force   bool
-	DryRun  bool
+	Archive  string
+	Home     string
+	Force    bool
+	DryRun   bool
+	Progress func(done, total int) error
 }
 
 // RestoreResult reports what a restore did (or would do).
@@ -103,6 +104,7 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 	}
 	defer closeFn()
 
+	progressDone := 0
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -143,6 +145,12 @@ func Restore(opts RestoreOptions) (RestoreResult, error) {
 			res.Bytes += hdr.Size
 		default:
 			return res, fmt.Errorf(i18n.T("restore: unsupported entry type in %q", "restore: tipo de entrada não suportado em %q"), hdr.Name)
+		}
+		progressDone++
+		if opts.Progress != nil {
+			if err := opts.Progress(progressDone, len(entries)); err != nil {
+				return res, fmt.Errorf(i18n.T("restore: progress: %w", "restore: progresso: %w"), err)
+			}
 		}
 	}
 	return res, nil
