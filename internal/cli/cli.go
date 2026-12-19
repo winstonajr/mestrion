@@ -39,6 +39,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return runDoctor(args[1:], stdout, stderr)
 		case "completion":
 			return runCompletion(args[1:], stdout)
+		case "update":
+			return runUpdate(ctx, args[1:], stdout, stderr)
 		case "help":
 			args = []string{"-h"}
 		}
@@ -68,7 +70,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&preset, "preset", "", i18n.T("skill preset to attach to the first message", "preset de skills a anexar na primeira mensagem"))
 	fs.StringVar(&preset, "p", "", i18n.T("alias for --preset", "atalho para --preset"))
 	fs.Usage = func() {
-		fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), name, i18n.T(" [options]\nCommands: backup (bk), restore (rs), doctor, completion (see --help)\n\nOptions:\n", " [opções]\nComandos: backup (bk), restore (rs), doctor, completion (veja --help)\n\nOpções:\n"))
+		fmt.Fprint(stderr, i18n.T(
+			"Usage: ",
+			"Uso: ",
+		), name, i18n.T(
+			" [options]\nCommands: backup (bk), restore (rs), doctor, update, completion (see --help)\n\nOptions:\n",
+			" [opções]\nComandos: backup (bk), restore (rs), doctor, update, completion (veja --help)\n\nOpções:\n",
+		))
 		fs.PrintDefaults()
 	}
 

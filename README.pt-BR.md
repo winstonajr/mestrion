@@ -124,9 +124,12 @@ mestrion cc               # abre o Claude Code
 mestrion bk               # alias de backup
 mestrion rs backup.tar.gz # alias de restore
 mestrion completion bash # gera o completion do shell
+mestrion update # verifica a release e mostra instruções com checksum
 ```
 
 Atalhos de agentes: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode) e `cp` (Copilot). Instale o completion gerado com `eval "$(mestrion completion bash)"` em `~/.bashrc`, `eval "$(mestrion completion zsh)"` em `~/.zshrc`, ou salve `mestrion completion fish` em `~/.config/fish/completions/mestrion.fish`. No PowerShell: `mestrion completion powershell | Out-String | Invoke-Expression`.
+
+`mestrion update` acessa o GitHub somente quando solicitado. O comando não instala automaticamente; use as instruções exibidas para atualizar.
 
 ### Opções da CLI
 
