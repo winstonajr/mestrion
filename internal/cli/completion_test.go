@@ -18,7 +18,7 @@ func TestCompletionScriptsCoverBothNamesAgentsAndSubcommands(t *testing.T) {
 			if shell == "fish" {
 				agentFlag = "-l agent"
 			}
-			for _, want := range []string{"mestrion", "msn", "cc", "cx", "gm", "oc", "cp", "backup", "restore", "update", agentFlag} {
+			for _, want := range []string{"mestrion", "msn", "cc", "cx", "gm", "oc", "cp", "backup", "restore", "update", "doctor", agentFlag} {
 				if !strings.Contains(script, want) {
 					t.Errorf("%s completion missing %q", shell, want)
 				}
