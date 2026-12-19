@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "description": "Portable backup and TUI for AI coding agents",
+  "homepage": "https://github.com/winstonajr/mestrion",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/winstonajr/mestrion/releases/download/v0.2.0/mestrion_0.2.0_windows_amd64.zip",
+      "hash": "25277734a48574a7fd841b160d2bb4ab9b8150b56ad4745a5a5953220652d95d"
+    },
+    "arm64": {
+      "url": "https://github.com/winstonajr/mestrion/releases/download/v0.2.0/mestrion_0.2.0_windows_arm64.zip",
+      "hash": "40c581c380489f3cde2b021fa38b28acd0d97589513fff4032052672091f2613"
+    }
+  },
+  "extract_dir": "mestrion",
+  "bin": [
+    "mestrion.exe",
+    [
+      "mestrion.exe",
+      "msn"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/winstonajr/mestrion"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/winstonajr/mestrion/releases/download/v$version/mestrion_$version_windows_amd64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/winstonajr/mestrion/releases/download/v$version/mestrion_$version_windows_arm64.zip"
+      }
+    }
+  }
+}

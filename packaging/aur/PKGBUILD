@@ -1,0 +1,17 @@
+pkgname=mestrion
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Portable backup and TUI for AI coding agents"
+arch=('x86_64' 'aarch64')
+url="https://github.com/winstonajr/mestrion"
+license=('MIT')
+source_x86_64=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/mestrion_${pkgver}_linux_amd64.tar.gz")
+source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/mestrion_${pkgver}_linux_arm64.tar.gz")
+sha256sums_x86_64=('a36128e9b50f52dec84b34384fee4b7150fc55ff4635b2e94c69d4652bfb7e59')
+sha256sums_aarch64=('60b13a1d1e8ac6341415c67bc8ff1d7ec526c5ad634bf4566b1d17f9b8b16e1e')
+
+package() {
+  install -Dm755 "$srcdir/mestrion/mestrion" "$pkgdir/usr/bin/mestrion"
+  ln -s mestrion "$pkgdir/usr/bin/msn"
+  install -Dm644 "$srcdir/mestrion/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -51,6 +51,9 @@ jobs:
       - name: Check go.mod/go.sum are tidy
         run: go mod tidy -diff
 
+      - name: Test release manifest generation
+        run: python3 .github/scripts/test-generate-packages.py
+
       - name: Run go vet
         run: go vet ./...
 
@@ -171,13 +174,18 @@ jobs:
           sha256sum *.tar.gz *.zip > "mestrion_${VERSION}_checksums.txt"
           cat "mestrion_${VERSION}_checksums.txt"
 
+      - name: Render package manifests
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python3 .github/scripts/generate-packages.py "$VERSION"
+
       - name: Create tag and GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" dist/* install.sh \
+          gh release create "$TAG" dist/* install.sh install.ps1 \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "mestrion $TAG" \

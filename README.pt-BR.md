@@ -72,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/winstonajr/mestrion/main/install.sh
 MESTRION_INSTALL_DIR="$HOME/bin" curl -fsSL https://raw.githubusercontent.com/winstonajr/mestrion/main/install.sh | sh
 ```
 
-O `install.sh` também é anexado em toda [Release](https://github.com/winstonajr/mestrion/releases). No Windows, baixe o `.zip` manualmente ou use o instalador dentro do WSL.
+`install.sh` e `install.ps1` são anexados em toda [Release](https://github.com/winstonajr/mestrion/releases). No Windows, execute `irm https://raw.githubusercontent.com/winstonajr/mestrion/main/install.ps1 | iex`; veja os [detalhes de gerenciadores e instaladores](docs/distribution.md).
 
 #### Download manual
 
