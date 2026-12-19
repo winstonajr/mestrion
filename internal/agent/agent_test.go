@@ -19,14 +19,19 @@ func TestLookupAliases(t *testing.T) {
 	cases := map[string]string{
 		"claude":         "claude",
 		"claude-code":    "claude",
+		"cc":             "claude",
 		"codex":          "codex",
 		"codex-acp":      "codex",
+		"cx":             "codex",
 		"gemini":         "gemini",
 		"agy":            "gemini",
 		"antigravity":    "gemini",
+		"gm":             "gemini",
 		"opencode":       "opencode",
+		"oc":             "opencode",
 		"copilot":        "copilot",
 		"github-copilot": "copilot",
+		"cp":             "copilot",
 	}
 	for input, want := range cases {
 		p, ok := Lookup(input)

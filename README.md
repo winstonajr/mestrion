@@ -94,8 +94,12 @@ go install github.com/winstonajr/mestrion/cmd/mestrion@latest
 Run it:
 
 ```bash
+msn                      # short alias for mestrion
 mestrion                 # new session with the first installed agent in preference order
+msn cx -c                # continue the latest Codex session in this directory
 ```
+
+`make install` installs both `mestrion` and `msn`. The installer skips the `msn` symlink if a command with that name already exists on `PATH`. `msn` was chosen over `mst` (used by Mellanox Software Tools) and `mtn` (used by the Monotone SCM).
 
 ## Usage
 
@@ -114,20 +118,29 @@ mestrion --dangerously-skip-permissions      # auto-approve permission requests
 mestrion --list-skills                      # list discovered skills and exit
 mestrion --version
 mestrion --lang pt-BR
+mestrion cc               # launch Claude Code
+mestrion bk               # backup alias
+mestrion rs backup.tar.gz # restore alias
+mestrion completion bash # generate shell completion
 ```
+
+Agent shortcuts: `cc` (Claude), `cx` (Codex), `gm` (Gemini), `oc` (OpenCode), and `cp` (Copilot). Install generated completion with `eval "$(mestrion completion bash)"` in `~/.bashrc`, `eval "$(mestrion completion zsh)"` in `~/.zshrc`, or save `mestrion completion fish` as `~/.config/fish/completions/mestrion.fish`. PowerShell: `mestrion completion powershell | Out-String | Invoke-Expression`.
 
 ### CLI Options
 
 | Option | Description |
 |---|---|
 | `--agent <id>` | Agent profile: `claude` (`claude-code`, `claude-agent-acp`), `codex` (`codex-acp`), `gemini` (`agy`, `antigravity`), `opencode`, or `copilot` (`github-copilot`). Defaults to the first installed agent in preference order |
+| `-a <id>` | Short form of `--agent` |
 | `--bin <path>` | Override the agent binary path |
 | `-c` | Continue the most recent session for the current directory |
 | `--resume` | Choose a session to resume from an interactive picker |
 | `-r <id>` | Resume a session by ID |
 | `--model <id>` | Model ID for the session (agent-specific) |
+| `-m <id>` | Short form of `--model` |
 | `--mode <id>` | Mode ID for the session (agent-specific) |
 | `--preset <name>` | Attach a saved skill preset to the first message |
+| `-p <name>` | Short form of `--preset` |
 | `--dangerously-skip-permissions` | Auto-approve permission requests and enable native skip mode where supported |
 | `--list-skills` | List discovered skills and exit |
 | `--version` | Print the version and exit |

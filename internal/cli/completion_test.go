@@ -1,0 +1,34 @@
+package cli
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestCompletionScriptsCoverBothNamesAgentsAndSubcommands(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		t.Run(shell, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := runCompletion([]string{shell}, &out); err != nil {
+				t.Fatal(err)
+			}
+			script := out.String()
+			agentFlag := "--agent"
+			if shell == "fish" {
+				agentFlag = "-l agent"
+			}
+			for _, want := range []string{"mestrion", "msn", "cc", "cx", "gm", "oc", "cp", "backup", "restore", "update", agentFlag} {
+				if !strings.Contains(script, want) {
+					t.Errorf("%s completion missing %q", shell, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCompletionRejectsUnknownShell(t *testing.T) {
+	if err := runCompletion([]string{"tcsh"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("runCompletion(tcsh) should fail")
+	}
+}
