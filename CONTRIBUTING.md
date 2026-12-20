@@ -19,6 +19,10 @@ make lint
 
 `make check` is required. `make lint` also runs `golangci-lint` when it is installed.
 
+## Architecture
+
+Read the [architecture overview](docs/architecture.md) for package responsibilities and data flows, and the [architecture decision records](docs/adr/README.md) for the reasoning behind the archive format, credential exclusion, ACP abstraction, updater trust model, and configuration precedence.
+
 Run a bounded backup fuzz session with one target at a time:
 
 ```bash

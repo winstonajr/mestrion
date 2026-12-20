@@ -140,4 +140,4 @@ See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings
 make check
 ```
 
-Contributions follow GitFlow and Conventional Commits; see [CONTRIBUTING.md](CONTRIBUTING.md). The project is MIT licensed; see [LICENSE](LICENSE).
+Contributions follow GitFlow and Conventional Commits; see [CONTRIBUTING.md](CONTRIBUTING.md). See the [architecture overview](docs/architecture.md) and [architecture decision records](docs/adr/README.md) for package boundaries, data flows, and design rationale. The project is MIT licensed; see [LICENSE](LICENSE).
