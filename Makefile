@@ -12,7 +12,8 @@ DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Version=$(VERSION) \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
-	-X $(MODULE)/internal/version.Date=$(DATE)
+	-X $(MODULE)/internal/version.Date=$(DATE) \
+	-X $(MODULE)/internal/version.Source=source
 
 COVERAGE := coverage.out
 

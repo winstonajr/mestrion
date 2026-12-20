@@ -17,23 +17,37 @@ import (
 	"github.com/winstonajr/mestrion/internal/version"
 )
 
+type updateOptions struct {
+	Check   bool
+	Channel string
+}
+
+var (
+	latestReleaseForUpdate  = updater.LatestChannel
+	installReleaseForUpdate = updater.Install
+	currentInstallSource    = updater.CurrentInstallSource
+)
+
 func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return runUpdateWith(ctx, args, stdout, stderr, updateCurrentBinary)
 }
 
-func runUpdateWith(ctx context.Context, args []string, stdout, stderr io.Writer, install func(context.Context) (string, error)) error {
+func runUpdateWith(ctx context.Context, args []string, stdout, stderr io.Writer, run func(context.Context, updateOptions) (string, error)) error {
 	name := filepath.Base(os.Args[0])
 	if name == "" || name == "." {
 		name = "mestrion"
 	}
 	fs := flag.NewFlagSet(name+" update", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	check := fs.Bool("check", false, i18n.T("report whether an update is available without installing", "informa se há atualização disponível sem instalar"))
+	channel := fs.String("channel", "", i18n.T("release channel: stable or beta (default stable)", "canal de release: stable ou beta (padrão stable)"))
 	var usageErr error
 	fs.Usage = func() {
 		_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), name, i18n.T(
-			" update\nChecks for and installs the latest GitHub release.\n",
-			" update\nVerifica e instala a última release do GitHub.\n",
+			" update [--check] [--channel stable|beta]\nChecks for and installs the latest GitHub release.\n",
+			" update [--check] [--channel stable|beta]\nVerifica e instala a última release do GitHub.\n",
 		))
+		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -44,15 +58,31 @@ func runUpdateWith(ctx context.Context, args []string, stdout, stderr io.Writer,
 	if fs.NArg() != 0 {
 		return fmt.Errorf(i18n.T("unexpected update argument: %q", "argumento inesperado para update: %q"), fs.Arg(0))
 	}
+	channelValue := strings.TrimSpace(*channel)
+	if channelValue == "" {
+		channelValue = os.Getenv("MESTRION_UPDATE_CHANNEL")
+	}
+	normalizedChannel, err := updater.NormalizeChannel(channelValue)
+	if err != nil {
+		return err
+	}
+	opts := updateOptions{Check: *check, Channel: normalizedChannel}
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	tag, err := install(ctx)
+	tag, err := run(ctx, opts)
 	if err != nil {
 		return err
 	}
 	if tag == "" {
 		return writeOutputLine(stdout, i18n.F("Mestrion %s is up to date.", "O Mestrion %s está atualizado.", version.Version))
+	}
+	if opts.Check {
+		return writeOutputLine(stdout, i18n.F(
+			"Update available: %s (current: %s).",
+			"Atualização disponível: %s (atual: %s).",
+			tag, version.Version,
+		))
 	}
 
 	return writeOutputLine(stdout, i18n.F(
@@ -62,28 +92,57 @@ func runUpdateWith(ctx context.Context, args []string, stdout, stderr io.Writer,
 	))
 }
 
-func updateCurrentBinary(ctx context.Context) (string, error) {
-	if !isStableReleaseVersion(version.Version) {
+func updateCurrentBinary(ctx context.Context, opts updateOptions) (string, error) {
+	if !opts.Check && !isStableReleaseVersion(version.Version) {
 		return "", errors.New(i18n.T(
 			"this build cannot update itself; install an official stable release first",
 			"esta compilação não pode se atualizar; instale uma release estável oficial primeiro",
 		))
 	}
-	return installLatestRelease(ctx)
-}
-
-func installLatestRelease(ctx context.Context) (string, error) {
-	release, err := updater.Latest(ctx)
+	if !opts.Check {
+		if source, blocked := currentInstallSource(); blocked {
+			return "", source.BlockedError()
+		}
+	}
+	release, err := latestReleaseForUpdate(ctx, opts.Channel)
 	if err != nil {
 		return "", err
 	}
-	if !isStableReleaseVersion(release.TagName) {
-		return "", fmt.Errorf(i18n.T("GitHub returned an invalid release tag: %q", "o GitHub retornou uma tag de release inválida: %q"), release.TagName)
+	if err := validateReleaseTag(release.TagName, opts.Channel); err != nil {
+		return "", err
 	}
-	if !isNewerRelease(release.TagName, version.Version) {
+	if !isNewerReleaseForChannel(release.TagName, version.Version, opts.Channel) {
 		return "", nil
 	}
-	if err := updater.Install(ctx, release); err != nil {
+	if opts.Check {
+		return release.TagName, nil
+	}
+	if err := installReleaseForUpdate(ctx, release); err != nil {
+		return "", err
+	}
+	return release.TagName, nil
+}
+
+func validateReleaseTag(tag, channel string) error {
+	parsed, ok := parseReleaseVersion(tag)
+	if !ok || (channel != "beta" && parsed.hasPrerelease) {
+		return fmt.Errorf(i18n.T("GitHub returned an invalid release tag: %q", "o GitHub retornou uma tag de release inválida: %q"), tag)
+	}
+	return nil
+}
+
+func installLatestRelease(ctx context.Context, channel string) (string, error) {
+	release, err := latestReleaseForUpdate(ctx, channel)
+	if err != nil {
+		return "", err
+	}
+	if err := validateReleaseTag(release.TagName, channel); err != nil {
+		return "", err
+	}
+	if !isNewerReleaseForChannel(release.TagName, version.Version, channel) {
+		return "", nil
+	}
+	if err := installReleaseForUpdate(ctx, release); err != nil {
 		return "", err
 	}
 	return release.TagName, nil
@@ -97,9 +156,16 @@ func automaticUpdateCheck() func(context.Context) (string, error) {
 		if !isStableReleaseVersion(version.Version) {
 			return "", nil
 		}
+		if _, blocked := currentInstallSource(); blocked {
+			return "", nil
+		}
+		channel, err := updater.NormalizeChannel(os.Getenv("MESTRION_UPDATE_CHANNEL"))
+		if err != nil {
+			return "", err
+		}
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		return installLatestRelease(ctx)
+		return installLatestRelease(ctx, channel)
 	}
 }
 
@@ -142,6 +208,34 @@ func isNewerRelease(latest, current string) bool {
 		return true
 	case latestVersion.hasPrerelease && !currentVersion.hasPrerelease:
 		return false
+	case !latestVersion.hasPrerelease:
+		return false
+	}
+	return comparePrerelease(latestVersion.prerelease, currentVersion.prerelease) > 0
+}
+
+func isNewerReleaseForChannel(latest, current, channel string) bool {
+	if channel != "beta" {
+		return isNewerRelease(latest, current)
+	}
+	latestVersion, ok := parseReleaseVersion(latest)
+	if !ok {
+		return false
+	}
+	currentVersion, ok := parseReleaseVersion(current)
+	if !ok {
+		return true
+	}
+	for i := range latestVersion.core {
+		if latestVersion.core[i] != currentVersion.core[i] {
+			return latestVersion.core[i] > currentVersion.core[i]
+		}
+	}
+	switch {
+	case latestVersion.hasPrerelease && !currentVersion.hasPrerelease:
+		return false
+	case !latestVersion.hasPrerelease && currentVersion.hasPrerelease:
+		return true
 	case !latestVersion.hasPrerelease:
 		return false
 	}

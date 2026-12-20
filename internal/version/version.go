@@ -10,6 +10,8 @@ var (
 	Commit = "none"
 	// Date is the UTC build timestamp.
 	Date = "unknown"
+	// Source marks non-release local builds so self-update skips them.
+	Source = "release"
 )
 
 // String formats the full build version.

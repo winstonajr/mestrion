@@ -18,4 +18,6 @@ Or select a version and destination:
 
 The script verifies the release SHA-256 before extraction, refuses to replace an existing `mestrion.exe` unless `-Force` is supplied, adds the install directory to the current user's PATH, and skips the `msn.exe` alias if a command with that name already exists.
 
+Self-update is disabled when Mestrion detects a Homebrew, Scoop, winget, system package-manager, source-build, or Go-install location. `mestrion update` reports the command to update that installation instead of overwriting the managed binary.
+
 The Homebrew formula is ready to copy into a `homebrew-tap` repository. Publishing that tap and adding it to the formula's installation instructions require maintainer setup outside this repository.

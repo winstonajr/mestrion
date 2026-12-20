@@ -16,25 +16,33 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/winstonajr/mestrion/internal/i18n"
+	"github.com/winstonajr/mestrion/internal/version"
 )
 
 const (
-	latestReleaseAPI = "https://api.github.com/repos/winstonajr/mestrion/releases/latest"
-	releaseAssetHost = "github.com"
-	maxMetadataSize  = 1 << 20
-	maxChecksumSize  = 1 << 20
-	maxArchiveSize   = 64 << 20
-	maxBinarySize    = 64 << 20
+	latestReleaseAPI    = "https://api.github.com/repos/winstonajr/mestrion/releases/latest"
+	releasesAPI         = "https://api.github.com/repos/winstonajr/mestrion/releases?per_page=20"
+	releaseAssetHost    = "github.com"
+	maxMetadataSize     = 1 << 20
+	maxReleaseListSize  = 4 << 20
+	maxChecksumSize     = 1 << 20
+	maxArchiveSize      = 64 << 20
+	maxBinarySize       = 64 << 20
+	versionCheckTimeout = 15 * time.Second
 )
 
 type Release struct {
-	TagName string  `json:"tag_name"`
-	Assets  []Asset `json:"assets"`
+	TagName    string  `json:"tag_name"`
+	Assets     []Asset `json:"assets"`
+	Draft      bool    `json:"draft"`
+	Prerelease bool    `json:"prerelease"`
 }
 
 type Asset struct {
@@ -42,14 +50,106 @@ type Asset struct {
 	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
+// InstallSource describes how the running Mestrion binary was installed.
+type InstallSource struct {
+	Kind string
+	Name string
+	Hint string
+}
+
+// NormalizeChannel validates an update channel and returns its canonical name.
+func NormalizeChannel(value string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "stable":
+		return "stable", nil
+	case "beta":
+		return "beta", nil
+	default:
+		return "", fmt.Errorf(i18n.T("unsupported update channel %q (available: stable, beta)", "canal de atualização %q não suportado (disponíveis: stable, beta)"), value)
+	}
+}
+
+// DetectInstallSource reports package-manager and source installs that should
+// not be overwritten by the self-updater. The boolean is true when the
+// caller must skip self-updating and show the source guidance instead.
+func DetectInstallSource(executable, buildSource string) (InstallSource, bool) {
+	normalized := strings.ToLower(strings.ReplaceAll(filepath.Clean(executable), "\\", "/"))
+	switch {
+	case strings.Contains(normalized, "/cellar/") || strings.Contains(normalized, "/homebrew/") || strings.Contains(normalized, "/linuxbrew/"):
+		return InstallSource{Kind: "homebrew", Name: "Homebrew", Hint: "brew upgrade mestrion"}, true
+	case strings.Contains(normalized, "/scoop/apps/") || strings.Contains(normalized, "/scoop/shims/"):
+		return InstallSource{Kind: "scoop", Name: "Scoop", Hint: "scoop update mestrion"}, true
+	case strings.Contains(normalized, "/microsoft/winget/packages/"):
+		return InstallSource{Kind: "winget", Name: "winget", Hint: "winget upgrade mestrion"}, true
+	case strings.HasPrefix(normalized, "/usr/bin/"):
+		return InstallSource{Kind: "aur", Name: "AUR or system package manager", Hint: "update mestrion with your system package manager"}, true
+	case strings.Contains(normalized, "/go/bin/"):
+		return InstallSource{Kind: "go-install", Name: "Go install", Hint: "go install github.com/winstonajr/mestrion/cmd/mestrion@latest"}, true
+	case strings.EqualFold(strings.TrimSpace(buildSource), "source"):
+		return InstallSource{Kind: "source", Name: "source build", Hint: "make build && make install"}, true
+	default:
+		return InstallSource{}, false
+	}
+}
+
+// CurrentInstallSource inspects the running executable and build source.
+func CurrentInstallSource() (InstallSource, bool) {
+	executable, err := os.Executable()
+	if err != nil {
+		return InstallSource{}, false
+	}
+	return detectExecutableSource(executable, version.Source)
+}
+
+func detectExecutableSource(executable, buildSource string) (InstallSource, bool) {
+	if source, blocked := DetectInstallSource(executable, buildSource); blocked {
+		return source, true
+	}
+	resolved, err := filepath.EvalSymlinks(executable)
+	if err != nil || resolved == executable {
+		return InstallSource{}, false
+	}
+	return DetectInstallSource(resolved, buildSource)
+}
+
+// BlockedError returns an actionable error explaining how to update a
+// package-manager, source, or Go-install binary.
+func (s InstallSource) BlockedError() error {
+	return errors.New(i18n.F(
+		"Mestrion was installed via %s; self-update is disabled. Update it with: %s",
+		"O Mestrion foi instalado via %s; a autoatualização está desativada. Atualize com: %s",
+		s.Name, s.Hint,
+	))
+}
+
 func Latest(ctx context.Context) (Release, error) {
 	return fetchLatest(ctx, newHTTPClient(), latestReleaseAPI)
+}
+
+// LatestChannel returns the newest release for the requested channel. The
+// beta channel includes published prereleases.
+func LatestChannel(ctx context.Context, channel string) (Release, error) {
+	return latestChannel(ctx, newHTTPClient(), channel, latestReleaseAPI, releasesAPI)
+}
+
+func latestChannel(ctx context.Context, client *http.Client, channel, stableEndpoint, betaEndpoint string) (Release, error) {
+	normalized, err := NormalizeChannel(channel)
+	if err != nil {
+		return Release{}, err
+	}
+	if normalized == "beta" {
+		return fetchReleaseList(ctx, client, betaEndpoint)
+	}
+	return fetchLatest(ctx, client, stableEndpoint)
 }
 
 func Install(ctx context.Context, release Release) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf(i18n.T("locate current executable: %w", "localizar o executável atual: %w"), err)
+	}
+	if source, blocked := detectExecutableSource(executable, version.Source); blocked {
+		return source.BlockedError()
 	}
 	executable, err = filepath.EvalSymlinks(executable)
 	if err != nil {
@@ -91,6 +191,43 @@ func fetchLatest(ctx context.Context, client *http.Client, endpoint string) (rel
 	return release, nil
 }
 
+func fetchReleaseList(ctx context.Context, client *http.Client, endpoint string) (release Release, retErr error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return Release{}, fmt.Errorf(i18n.T("create releases request: %w", "criar solicitação de releases: %w"), err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "mestrion-updater")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return Release{}, fmt.Errorf(i18n.T("fetch releases: %w", "buscar releases: %w"), err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf(i18n.T("close releases response: %w", "fechar resposta de releases: %w"), err))
+		}
+	}()
+	if resp.StatusCode != http.StatusOK {
+		return Release{}, fmt.Errorf(i18n.T("GitHub releases list returned HTTP %d", "a lista de releases do GitHub retornou HTTP %d"), resp.StatusCode)
+	}
+	body, err := readLimited(resp.Body, maxReleaseListSize)
+	if err != nil {
+		return Release{}, fmt.Errorf(i18n.T("read releases response: %w", "ler resposta de releases: %w"), err)
+	}
+	var releases []Release
+	if err := json.Unmarshal(body, &releases); err != nil {
+		return Release{}, fmt.Errorf(i18n.T("decode releases response: %w", "interpretar resposta de releases: %w"), err)
+	}
+	for _, item := range releases {
+		if item.Draft || strings.TrimSpace(item.TagName) == "" {
+			continue
+		}
+		return item, nil
+	}
+	return Release{}, errors.New(i18n.T("GitHub returned no published releases", "o GitHub não retornou releases publicadas"))
+}
+
 func installRelease(ctx context.Context, client *http.Client, release Release, goos, goarch, executable, allowedHost string) error {
 	archiveName, checksumsName, err := assetNames(release.TagName, goos, goarch)
 	if err != nil {
@@ -120,7 +257,7 @@ func installRelease(ctx context.Context, client *http.Client, release Release, g
 	if err != nil {
 		return err
 	}
-	if err := replaceExecutable(executable, binary); err != nil {
+	if err := replaceExecutable(ctx, executable, binary); err != nil {
 		return fmt.Errorf(i18n.T("install updated executable: %w", "instalar o executável atualizado: %w"), err)
 	}
 	return nil
@@ -341,7 +478,24 @@ func uniqueTarExecutable(reader *tar.Reader, wanted string, content []byte) ([]b
 	}
 }
 
-func replaceExecutable(target string, binary []byte) (retErr error) {
+// verifyExecutable is replaced in tests to exercise rollback paths without
+// spawning the replacement binary.
+var verifyExecutable = verifyExecutableVersion
+
+func verifyExecutableVersion(parent context.Context, target string) error {
+	ctx, cancel := context.WithTimeout(parent, versionCheckTimeout)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, target, "--version").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf(i18n.T("run updated executable --version: %w", "executar --version do executável atualizado: %w"), err)
+	}
+	if strings.TrimSpace(string(output)) == "" {
+		return errors.New(i18n.T("updated executable --version produced no output", "o --version do executável atualizado não produziu saída"))
+	}
+	return nil
+}
+
+func replaceExecutable(ctx context.Context, target string, binary []byte) (retErr error) {
 	info, err := os.Stat(target)
 	if err != nil {
 		return fmt.Errorf(i18n.T("stat current executable: %w", "consultar o executável atual: %w"), err)
@@ -391,10 +545,27 @@ func replaceExecutable(target string, binary []byte) (retErr error) {
 		}
 		return fmt.Errorf(i18n.T("install new executable: %w", "instalar novo executável: %w"), err)
 	}
+	if err := verifyExecutable(ctx, target); err != nil {
+		rollbackErr := restoreExecutable(target, backupPath)
+		if rollbackErr != nil {
+			return errors.Join(
+				fmt.Errorf(i18n.T("updated executable failed --version check: %w", "o executável atualizado falhou na verificação --version: %w"), err),
+				fmt.Errorf(i18n.T("restore previous executable from %s: %w", "restaurar executável anterior de %s: %w"), backupPath, rollbackErr),
+			)
+		}
+		return fmt.Errorf(i18n.T("updated executable failed --version check and the previous version was restored: %w", "o executável atualizado falhou na verificação --version e a versão anterior foi restaurada: %w"), err)
+	}
 	if err := os.Remove(backupPath); err != nil {
 		return fmt.Errorf(i18n.T("updated executable but could not remove previous version: %w", "executável atualizado, mas não foi possível remover a versão anterior: %w"), err)
 	}
 	return nil
+}
+
+func restoreExecutable(target, backupPath string) error {
+	if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.Rename(backupPath, target)
 }
 
 func newHTTPClient() *http.Client {
