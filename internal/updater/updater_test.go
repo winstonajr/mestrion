@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -143,9 +144,17 @@ func TestInstallReleaseVerifiesAndReplacesExecutable(t *testing.T) {
 	if err := os.WriteFile(target, []byte("old executable"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	var verified string
+	stubVerifyExecutable(t, func(_ context.Context, path string) error {
+		verified = path
+		return nil
+	})
 
 	if err := installRelease(context.Background(), server.Client(), release, runtime.GOOS, runtime.GOARCH, target, server.Listener.Addr().String()); err != nil {
 		t.Fatal(err)
+	}
+	if verified != target {
+		t.Fatalf("verified executable = %q, want %q", verified, target)
 	}
 	got, err := os.ReadFile(target)
 	if err != nil {
@@ -160,6 +169,236 @@ func TestInstallReleaseVerifiesAndReplacesExecutable(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o755 {
 		t.Fatalf("installed permissions = %o, want 755", info.Mode().Perm())
+	}
+	assertNoUpdateArtifacts(t, filepath.Dir(target))
+}
+
+func TestInstallReleaseRollsBackWhenVerificationFails(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	archiveName, checksumsName, archive := releaseFixture(t, runtime.GOOS, runtime.GOARCH, []byte("broken executable"))
+	release, server := serveReleaseAssets(t, "v2.0.0", archiveName, checksumsName, archive, validChecksums(archiveName, archive))
+	defer server.Close()
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "mestrion")
+	if runtime.GOOS == "windows" {
+		target += ".exe"
+	}
+	if err := os.WriteFile(target, []byte("known good executable"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	var verified string
+	stubVerifyExecutable(t, func(_ context.Context, path string) error {
+		verified = path
+		return errors.New("version check failed")
+	})
+
+	err := installRelease(context.Background(), server.Client(), release, runtime.GOOS, runtime.GOARCH, target, server.Listener.Addr().String())
+	if err == nil || !strings.Contains(err.Error(), "previous version was restored") {
+		t.Fatalf("installRelease() error = %v, want rollback error", err)
+	}
+	if verified != target {
+		t.Fatalf("verified executable = %q, want %q", verified, target)
+	}
+	got, readErr := os.ReadFile(target)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "known good executable" {
+		t.Fatalf("executable after failed verification = %q, want previous executable", got)
+	}
+	info, statErr := os.Stat(target)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	if info.Mode().Perm() != 0o750 {
+		t.Fatalf("restored permissions = %o, want 750", info.Mode().Perm())
+	}
+	assertNoUpdateArtifacts(t, dir)
+}
+
+func TestVerifyExecutableVersion(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	missing := filepath.Join(t.TempDir(), "missing")
+	if err := verifyExecutableVersion(context.Background(), missing); err == nil || !strings.Contains(err.Error(), "run updated executable --version") {
+		t.Fatalf("verifyExecutableVersion(missing) error = %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixtures require a Unix shell")
+	}
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good")
+	if err := os.WriteFile(good, []byte("#!/bin/sh\nprintf 'mestrion v1.2.3\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyExecutableVersion(context.Background(), good); err != nil {
+		t.Fatalf("verifyExecutableVersion(good) error = %v", err)
+	}
+	silent := filepath.Join(dir, "silent")
+	if err := os.WriteFile(silent, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyExecutableVersion(context.Background(), silent); err == nil || !strings.Contains(err.Error(), "produced no output") {
+		t.Fatalf("verifyExecutableVersion(silent) error = %v", err)
+	}
+	broken := filepath.Join(dir, "broken")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyExecutableVersion(context.Background(), broken); err == nil || !strings.Contains(err.Error(), "run updated executable --version") {
+		t.Fatalf("verifyExecutableVersion(broken) error = %v", err)
+	}
+}
+
+func TestNormalizeChannel(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	tests := []struct {
+		name    string
+		value   string
+		want    string
+		wantErr bool
+	}{
+		{name: "default", value: "", want: "stable"},
+		{name: "stable", value: " stable ", want: "stable"},
+		{name: "stable uppercase", value: "STABLE", want: "stable"},
+		{name: "beta", value: "beta", want: "beta"},
+		{name: "beta mixed case", value: " Beta ", want: "beta"},
+		{name: "unknown", value: "nightly", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NormalizeChannel(tt.value)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("NormalizeChannel(%q) error = %v, wantErr %t", tt.value, err, tt.wantErr)
+			}
+			if err == nil && got != tt.want {
+				t.Fatalf("NormalizeChannel(%q) = %q, want %q", tt.value, got, tt.want)
+			}
+			if tt.wantErr && !strings.Contains(err.Error(), "unsupported update channel") {
+				t.Fatalf("NormalizeChannel(%q) error = %v, want unsupported-channel message", tt.value, err)
+			}
+		})
+	}
+}
+
+func TestDetectInstallSource(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	tests := []struct {
+		name        string
+		executable  string
+		buildSource string
+		wantKind    string
+		wantHint    string
+		wantBlocked bool
+	}{
+		{name: "homebrew macOS", executable: "/opt/homebrew/Cellar/mestrion/0.2.0/bin/mestrion", buildSource: "release", wantKind: "homebrew", wantHint: "brew upgrade mestrion", wantBlocked: true},
+		{name: "homebrew Linux", executable: "/home/linuxbrew/.linuxbrew/Cellar/mestrion/0.2.0/bin/mestrion", buildSource: "release", wantKind: "homebrew", wantHint: "brew upgrade mestrion", wantBlocked: true},
+		{name: "homebrew bin link", executable: "/opt/homebrew/bin/mestrion", buildSource: "release", wantKind: "homebrew", wantHint: "brew upgrade mestrion", wantBlocked: true},
+		{name: "linuxbrew bin link", executable: "/home/linuxbrew/.linuxbrew/bin/mestrion", buildSource: "release", wantKind: "homebrew", wantHint: "brew upgrade mestrion", wantBlocked: true},
+		{name: "scoop apps", executable: `C:\Users\Ana\scoop\apps\mestrion\current\mestrion.exe`, buildSource: "release", wantKind: "scoop", wantHint: "scoop update mestrion", wantBlocked: true},
+		{name: "scoop shims", executable: `C:\Users\Ana\scoop\shims\mestrion.exe`, buildSource: "release", wantKind: "scoop", wantHint: "scoop update mestrion", wantBlocked: true},
+		{name: "winget", executable: `C:\Users\Ana\AppData\Local\Microsoft\WinGet\Packages\winstonajr.mestrion\mestrion.exe`, buildSource: "release", wantKind: "winget", wantHint: "winget upgrade mestrion", wantBlocked: true},
+		{name: "aur", executable: "/usr/bin/mestrion", buildSource: "release", wantKind: "aur", wantHint: "system package manager", wantBlocked: true},
+		{name: "go install Unix", executable: "/home/ana/go/bin/mestrion", buildSource: "release", wantKind: "go-install", wantHint: "go install github.com/winstonajr/mestrion/cmd/mestrion@latest", wantBlocked: true},
+		{name: "go install Windows", executable: `C:\Users\Ana\go\bin\mestrion.exe`, buildSource: "release", wantKind: "go-install", wantHint: "go install github.com/winstonajr/mestrion/cmd/mestrion@latest", wantBlocked: true},
+		{name: "source build", executable: "/home/ana/.local/bin/mestrion", buildSource: "source", wantKind: "source", wantHint: "make build && make install", wantBlocked: true},
+		{name: "release binary", executable: "/home/ana/.local/bin/mestrion", buildSource: "release", wantBlocked: false},
+		{name: "unrelated path", executable: "/tmp/mestrion", buildSource: "release", wantBlocked: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source, blocked := DetectInstallSource(tt.executable, tt.buildSource)
+			if blocked != tt.wantBlocked {
+				t.Fatalf("DetectInstallSource(%q, %q) blocked = %t, want %t", tt.executable, tt.buildSource, blocked, tt.wantBlocked)
+			}
+			if !blocked {
+				return
+			}
+			if source.Kind != tt.wantKind || !strings.Contains(source.Hint, tt.wantHint) {
+				t.Fatalf("DetectInstallSource(%q) = %+v, want kind %q hint containing %q", tt.executable, source, tt.wantKind, tt.wantHint)
+			}
+			message := source.BlockedError().Error()
+			if !strings.Contains(message, source.Name) || !strings.Contains(message, source.Hint) {
+				t.Fatalf("BlockedError() = %q, want install source name and hint", message)
+			}
+		})
+	}
+}
+
+func TestDetectExecutableSourceResolvesSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated privileges on Windows")
+	}
+	setUpdaterTestLanguage(t)
+	root := t.TempDir()
+	targetDir := filepath.Join(root, "homebrew", "Cellar", "mestrion", "0.2.0", "bin")
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(targetDir, "mestrion")
+	if err := os.WriteFile(target, []byte("binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "mestrion")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	source, blocked := detectExecutableSource(link, "release")
+	if !blocked || source.Kind != "homebrew" {
+		t.Fatalf("detectExecutableSource(symlink) = (%+v, %t), want homebrew", source, blocked)
+	}
+}
+
+func TestLatestChannelSelectsReleaseStream(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	var paths []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		switch r.URL.Path {
+		case "/latest":
+			_, _ = w.Write([]byte(`{"tag_name":"v2.0.0","assets":[]}`))
+		case "/releases":
+			_, _ = w.Write([]byte(`[{"tag_name":"v2.1.0-rc.1","prerelease":true},{"tag_name":"v2.0.0"}]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	stable, err := latestChannel(context.Background(), server.Client(), "stable", server.URL+"/latest", server.URL+"/releases")
+	if err != nil || stable.TagName != "v2.0.0" {
+		t.Fatalf("stable release = %+v, error = %v", stable, err)
+	}
+	beta, err := latestChannel(context.Background(), server.Client(), "beta", server.URL+"/latest", server.URL+"/releases")
+	if err != nil || beta.TagName != "v2.1.0-rc.1" || !beta.Prerelease {
+		t.Fatalf("beta release = %+v, error = %v", beta, err)
+	}
+	if _, err := latestChannel(context.Background(), server.Client(), "nightly", server.URL+"/latest", server.URL+"/releases"); err == nil {
+		t.Fatal("latestChannel(nightly) error = nil, want invalid channel")
+	}
+	if len(paths) != 2 || paths[0] != "/latest" || paths[1] != "/releases" {
+		t.Fatalf("requested paths = %v, want [/latest /releases]", paths)
+	}
+}
+
+func TestFetchReleaseListSkipsDraftsAndEmptyTags(t *testing.T) {
+	setUpdaterTestLanguage(t)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"tag_name":"","draft":false},{"tag_name":"v1.0.0-draft","draft":true},{"tag_name":"v1.0.0-rc.1","prerelease":true}]`))
+	}))
+	defer server.Close()
+
+	release, err := fetchReleaseList(context.Background(), server.Client(), server.URL)
+	if err != nil || release.TagName != "v1.0.0-rc.1" {
+		t.Fatalf("fetchReleaseList() = %+v, %v", release, err)
+	}
+
+	empty := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer empty.Close()
+	if _, err := fetchReleaseList(context.Background(), empty.Client(), empty.URL); err == nil || !strings.Contains(err.Error(), "no published releases") {
+		t.Fatalf("fetchReleaseList(empty) error = %v, want no-published-releases", err)
 	}
 }
 
@@ -350,6 +589,26 @@ func makeZipEntries(t *testing.T, names []string, contents [][]byte) []byte {
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+func stubVerifyExecutable(t *testing.T, fn func(context.Context, string) error) {
+	t.Helper()
+	previous := verifyExecutable
+	verifyExecutable = fn
+	t.Cleanup(func() { verifyExecutable = previous })
+}
+
+func assertNoUpdateArtifacts(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".update-") {
+			t.Errorf("leftover update artifact %q", entry.Name())
+		}
+	}
 }
 
 func setUpdaterTestLanguage(t *testing.T) {

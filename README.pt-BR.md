@@ -126,7 +126,7 @@ mestrion completion powershell | Out-String | Invoke-Expression
 
 Os scripts de completion atendem `mestrion` e `msn`. A seleção do agente segue: `--agent`/`-a`, `MESTRION_AGENT`, último agente usado com sucesso em `~/.config/mestrion/config.json` e, por fim, primeiro agente instalado na ordem de preferência. Veja [como configurar](docs/keybindings.md#shell-completion).
 
-Ao iniciar, a TUI verifica o GitHub em segundo plano e baixa e instala automaticamente releases novas após conferir os checksums SHA-256. A sessão atual continua funcionando; o binário atualizado será usado na próxima inicialização. Execute `mestrion update` para instalar na hora ou defina `MESTRION_NO_UPDATE=1` para desativar as atualizações automáticas.
+Ao iniciar, a TUI verifica o GitHub em segundo plano e baixa e instala automaticamente releases novas após conferir os checksums SHA-256. A sessão atual continua funcionando; o binário atualizado será usado na próxima inicialização. Após a substituição, o Mestrion executa `--version` como teste rápido e restaura automaticamente o binário anterior se ele falhar. Instalações via gerenciador de pacotes, código-fonte e `go install` são detectadas e ignoradas, priorizando a atualização pelo instalador correspondente. Execute `mestrion update` para instalar na hora, `mestrion update --check` para informar se há atualização disponível sem instalar ou `mestrion update --channel beta` (ou `MESTRION_UPDATE_CHANNEL=beta`) para incluir pré-releases. Defina `MESTRION_NO_UPDATE=1` para desativar as atualizações automáticas.
 
 ## Detalhes e segurança
 

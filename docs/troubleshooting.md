@@ -57,8 +57,9 @@ Authentication files are excluded by default. If you migrate with `--include-aut
 ## Update failures
 
 - Automatic updates are disabled with `MESTRION_NO_UPDATE=1`.
-- Run `mestrion update` to retry immediately. Updates verify the release archive checksum before replacing the binary.
-- If automatic or manual updates fail, verify network access to GitHub Releases and that the install location is writable. For package-manager or source installs, update through that package manager or by rebuilding instead of replacing the binary manually.
+- Run `mestrion update` to retry immediately. Updates verify the release archive checksum before replacing the binary, run the updated binary with `--version`, and automatically restore the previous binary if that smoke check fails.
+- Use `mestrion update --check` to report whether an update is available without installing it. The default channel is `stable`; pass `--channel beta` or set `MESTRION_UPDATE_CHANNEL=beta` to include prereleases.
+- If automatic or manual updates fail, verify network access to GitHub Releases and that the install location is writable. Package-manager (Homebrew, Scoop, winget, AUR/system), source-build, and `go install` installations are detected and are not overwritten; update them with `brew upgrade mestrion`, `scoop update mestrion`, `winget upgrade mestrion`, your system package manager, `make build && make install`, or `go install github.com/winstonajr/mestrion/cmd/mestrion@latest`.
 
 ## `msn` alias conflicts
 
