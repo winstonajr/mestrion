@@ -140,4 +140,4 @@ Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [at
 make check
 ```
 
-Contribuições seguem GitFlow e Conventional Commits; veja [CONTRIBUTING.md](CONTRIBUTING.md). O projeto usa licença MIT; consulte [LICENSE](LICENSE).
+Contribuições seguem GitFlow e Conventional Commits; veja [CONTRIBUTING.md](CONTRIBUTING.md). Consulte a [visão geral da arquitetura](docs/architecture.md) e os [registros de decisões de arquitetura](docs/adr/README.md) para conhecer os limites dos pacotes, os fluxos de dados e as decisões de projeto. O projeto usa licença MIT; consulte [LICENSE](LICENSE).
