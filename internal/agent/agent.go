@@ -16,10 +16,11 @@ import (
 
 // Profile describes one coding agent that speaks the Agent Client Protocol.
 type Profile struct {
-	ID   string
-	Name string
-	Bin  string
-	Args []string
+	ID     string
+	Name   string
+	Bin    string
+	Args   []string
+	Custom bool
 
 	// LoginHint is shown when the agent asks for authentication.
 	LoginHint string
@@ -74,6 +75,12 @@ func All() []Profile {
 	return []Profile{Claude(), Codex(), Gemini(), OpenCode(), Copilot()}
 }
 
+// AllWith returns built-in profiles followed by the configured custom profiles.
+func AllWith(custom []Profile) []Profile {
+	all := append([]Profile(nil), All()...)
+	return append(all, custom...)
+}
+
 // Default returns the first installed profile in preference order, or the
 // top-ranked one when none of the binaries are on PATH.
 func Default() Profile {
@@ -108,7 +115,12 @@ func Names() []string {
 // Summary lists the profiles in ranking order, marking the ones whose binary
 // is missing from PATH, for use in CLI help and error messages.
 func Summary() string {
-	all := All()
+	return SummaryWith(nil)
+}
+
+// SummaryWith lists built-in and custom profiles for CLI guidance.
+func SummaryWith(custom []Profile) string {
+	all := AllWith(custom)
 	parts := make([]string, len(all))
 	for i, p := range all {
 		parts[i] = p.ID
@@ -136,6 +148,20 @@ func Lookup(id string) (Profile, bool) {
 		return Copilot(), true
 	case "opencode", "oc":
 		return OpenCode(), true
+	}
+	return Profile{}, false
+}
+
+// LookupWith resolves a built-in agent or a configured custom profile.
+func LookupWith(id string, custom []Profile) (Profile, bool) {
+	if profile, ok := Lookup(id); ok {
+		return profile, true
+	}
+	id = strings.TrimSpace(id)
+	for _, profile := range custom {
+		if strings.EqualFold(id, profile.ID) {
+			return profile, true
+		}
 	}
 	return Profile{}, false
 }

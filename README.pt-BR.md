@@ -29,6 +29,7 @@ msn rs mestrion-backup-AAAAMMDD-HHMMSS.tar.gz
 
 Os comandos curtos são aliases: `msn bk` equivale a `mestrion backup` e `msn rs` a `mestrion restore`. O instalador verifica o SHA-256 e não cria o symlink `msn` se esse comando já existir no `PATH`.
 
+Para adicionar outro agente compatível com ACP, defina um perfil em `~/.config/mestrion/agents.yaml`. Consulte o [guia de agentes personalizados](docs/custom-agents.pt-BR.md).
 ![Demo automática de backup e restauração](docs/media/demo-backup.gif)
 
 ## O que o Mestrion faz

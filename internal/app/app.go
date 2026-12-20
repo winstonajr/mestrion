@@ -26,6 +26,7 @@ type Config struct {
 	Cwd             string
 	Home            string
 	Profile         agent.Profile
+	CustomProfiles  []agent.Profile
 	Bin             string
 	SkipPermissions bool
 	ListSkills      bool
@@ -84,6 +85,7 @@ func Run(ctx context.Context, cfg Config) (retErr error) {
 
 	opts := cfg.TUI
 	opts.Cwd = cfg.Cwd
+	opts.CustomProfiles = cfg.CustomProfiles
 	opts.Dark = lipgloss.HasDarkBackground()
 	opts.SkipPermissions = cfg.SkipPermissions
 	if opts.Theme == "" {

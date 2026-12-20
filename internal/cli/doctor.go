@@ -56,7 +56,11 @@ func runDoctor(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
-	report, err := diagnose(home)
+	customProfiles, err := agent.LoadCustomProfiles(home)
+	if err != nil {
+		return err
+	}
+	report, err := diagnose(home, customProfiles)
 	if err != nil {
 		return err
 	}
@@ -68,7 +72,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) error {
 	return printDoctor(stdout, report)
 }
 
-func diagnose(home string) (report doctorReport, retErr error) {
+func diagnose(home string, customProfiles []agent.Profile) (report doctorReport, retErr error) {
 	_, sqliteErr := exec.LookPath("sqlite3")
 	report.SQLite3 = sqliteErr == nil
 
@@ -82,7 +86,7 @@ func diagnose(home string) (report doctorReport, retErr error) {
 		}
 	}()
 
-	for _, profile := range agent.All() {
+	for _, profile := range agent.AllWith(customProfiles) {
 		item := doctorAgent{
 			ID:        profile.ID,
 			Name:      profile.Name,

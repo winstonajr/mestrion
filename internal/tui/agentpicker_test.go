@@ -79,6 +79,26 @@ func TestAgentSlashAcceptsShortCode(t *testing.T) {
 	}
 }
 
+func TestAgentSlashAcceptsCustomProfile(t *testing.T) {
+	custom := agent.Profile{ID: "local-agent", Name: "Local Agent", Bin: os.Args[0], Custom: true}
+	m := New(agent.Claude(), nil, Options{CustomProfiles: []agent.Profile{custom}}, nil, nil)
+	if _, ok := m.runLocalCommand("/agent local-agent"); !ok {
+		t.Fatal("custom /agent command was not handled locally")
+	}
+	if m.overlay != overlayAgentConfirm || m.agents.selected.ID != custom.ID {
+		t.Fatalf("selected agent = %q, overlay = %v", m.agents.selected.ID, m.overlay)
+	}
+}
+
+func TestAgentPickerIncludesCustomProfiles(t *testing.T) {
+	custom := agent.Profile{ID: "local-agent", Name: "Local Agent", Bin: "local-agent-acp", Custom: true}
+	m := New(agent.Claude(), nil, Options{CustomProfiles: []agent.Profile{custom}}, nil, nil)
+	m.openAgentPicker(false)
+	if got := m.agents.profiles[len(m.agents.profiles)-1].ID; got != custom.ID {
+		t.Fatalf("last picker profile = %q, want %q", got, custom.ID)
+	}
+}
+
 func TestMakeContextSummaryIncludesRecentTaskAndFiles(t *testing.T) {
 	got := makeContextSummary([]*entry{
 		{kind: kindUser, text: "Please update `internal/app/app.go`"},

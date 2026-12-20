@@ -19,7 +19,7 @@ mestrion backup --list old-machine.tar.gz
 
 `bk` and `rs` are aliases for `backup` and `restore`.
 
-Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-separated agents (default `all`), `--include-auth` includes supported authentication files, and `--force` replaces an existing output archive.
+Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-separated agents (default `all`), `--include-auth` includes supported authentication files, and `--force` replaces an existing output archive. Custom ACP profiles can declare additional backup and authentication paths; see [custom agents](custom-agents.md).
 
 `--encrypt` uses an age passphrase prompted twice without echo; `--recipient` encrypts to an age public recipient and implies encryption. Restore detects age archives and prompts for the passphrase, or accepts an age identity file with `--identity`. Protect the passphrase or identity separately from the archive. `--include-auth` emits a warning; encryption is strongly recommended when authentication data is included.
 

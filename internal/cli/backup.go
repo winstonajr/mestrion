@@ -53,7 +53,15 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		return listBackup(*listFile, stdout)
 	}
 
-	profiles, err := resolveProfiles(*agentsFlag)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
+	}
+	customProfiles, err := agent.LoadCustomProfiles(home)
+	if err != nil {
+		return err
+	}
+	profiles, err := resolveProfiles(*agentsFlag, customProfiles)
 	if err != nil {
 		return err
 	}
@@ -73,10 +81,6 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 				return fmt.Errorf(i18n.T("write authentication warning: %w", "gravar aviso de autenticação: %w"), err)
 			}
 		}
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
 	encrypted := *encrypt || *recipient != ""
 	out := *output
@@ -421,7 +425,7 @@ func readAgePassphrase(stderr io.Writer, confirm bool) (string, error) {
 	return string(first), nil
 }
 
-func resolveProfiles(csv string) ([]agent.Profile, error) {
+func resolveProfiles(csv string, custom []agent.Profile) ([]agent.Profile, error) {
 	var out []agent.Profile
 	seen := map[string]bool{}
 	for _, raw := range strings.Split(csv, ",") {
@@ -430,7 +434,10 @@ func resolveProfiles(csv string) ([]agent.Profile, error) {
 			continue
 		}
 		if strings.EqualFold(id, "all") || strings.EqualFold(id, "todos") {
-			for _, p := range agent.All() {
+			for _, p := range agent.AllWith(custom) {
+				if p.Custom && len(p.BackupEntries) == 0 && len(p.AuthPaths) == 0 {
+					continue
+				}
 				if !seen[p.ID] {
 					seen[p.ID] = true
 					out = append(out, p)
@@ -438,9 +445,12 @@ func resolveProfiles(csv string) ([]agent.Profile, error) {
 			}
 			continue
 		}
-		p, ok := agent.Lookup(id)
+		p, ok := agent.LookupWith(id, custom)
 		if !ok {
-			return nil, fmt.Errorf(i18n.T("unknown agent %q (available: %s)", "agente %q desconhecido (disponíveis: %s)"), id, agent.Summary())
+			return nil, fmt.Errorf(i18n.T("unknown agent %q (available: %s)", "agente %q desconhecido (disponíveis: %s)"), id, agent.SummaryWith(custom))
+		}
+		if p.Custom && len(p.BackupEntries) == 0 && len(p.AuthPaths) == 0 {
+			return nil, fmt.Errorf(i18n.T("custom agent %q has no backup paths configured in agents.yaml", "agente personalizado %q não tem caminhos de backup configurados em agents.yaml"), p.ID)
 		}
 		if !seen[p.ID] {
 			seen[p.ID] = true

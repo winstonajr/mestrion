@@ -225,3 +225,111 @@ func TestBackupWarnsWhenIncludingAuth(t *testing.T) {
 		t.Fatalf("missing authentication warning: %q", stderr.String())
 	}
 }
+
+func TestBackupUsesCustomProfileDeclaredPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("MESTRION_LANG", "en")
+	for path, content := range map[string]string{
+		".local-agent/config.json": "config",
+		".local-agent/token.json":  "token",
+		".local-agent/other.json":  "not declared",
+	} {
+		fullPath := filepath.Join(home, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fullPath, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(home, ".config", "mestrion", "agents.yaml")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := `version: 1
+agents:
+  - id: local-agent
+    name: Local Agent
+    command: local-agent-acp
+    backup_paths: [".local-agent/config.json"]
+    auth_paths: [".local-agent/token.json"]
+`
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	selectedArchive := filepath.Join(t.TempDir(), "selected.tar.gz")
+	if err := runBackup([]string{"--agents", "local-agent", "-o", selectedArchive}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	manifest, entries, err := backup.Inspect(selectedArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundCustom := false
+	for _, profile := range manifest.Agents {
+		if profile.ID == "local-agent" {
+			foundCustom = true
+			break
+		}
+	}
+	if !foundCustom {
+		t.Fatalf("selected backup agents = %+v", manifest.Agents)
+	}
+	if !archiveHasPath(entries, ".local-agent/config.json") ||
+		archiveHasPath(entries, ".local-agent/token.json") ||
+		archiveHasPath(entries, ".local-agent/other.json") {
+		t.Fatalf("custom backup entries = %+v", entries)
+	}
+
+	allArchive := filepath.Join(t.TempDir(), "all.tar.gz")
+	if err := runBackup([]string{"--agents", "all", "--include-auth", "-o", allArchive}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	manifest, entries, err = backup.Inspect(allArchive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundCustom = false
+	for _, profile := range manifest.Agents {
+		if profile.ID == "local-agent" {
+			foundCustom = true
+			break
+		}
+	}
+	if !foundCustom || !archiveHasPath(entries, ".local-agent/config.json") || !archiveHasPath(entries, ".local-agent/token.json") {
+		t.Fatalf("all backup omitted configured custom state: agents=%+v entries=%+v", manifest.Agents, entries)
+	}
+}
+
+func archiveHasPath(entries []backup.ArchiveEntry, path string) bool {
+	for _, entry := range entries {
+		if entry.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
+func TestResolveProfilesExcludesCustomProfilesWithoutBackupPaths(t *testing.T) {
+	custom := []agent.Profile{
+		{ID: "empty-agent", Name: "Empty Agent", Custom: true},
+		{ID: "local-agent", Name: "Local Agent", Custom: true, BackupEntries: []agent.BackupEntry{{Path: ".local-agent"}}},
+	}
+	all, err := resolveProfiles("all", custom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundLocal, foundEmpty := false, false
+	for _, profile := range all {
+		foundLocal = foundLocal || profile.ID == "local-agent"
+		foundEmpty = foundEmpty || profile.ID == "empty-agent"
+	}
+	if !foundLocal || foundEmpty {
+		t.Fatalf("all selected profiles with empty custom profile config: local=%v empty=%v", foundLocal, foundEmpty)
+	}
+	if _, err := resolveProfiles("empty-agent", custom); err == nil {
+		t.Fatal("explicit selection accepted a custom profile without backup paths")
+	}
+}
