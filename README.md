@@ -41,6 +41,8 @@ Mestrion drives the agents through their ACP adapters. Install the requirements 
 
 Run `mestrion doctor` to see which adapters are installed and what is missing. `mestrion setup` (or `mestrion doctor --fix`) offers to run the missing install commands after confirmation; use `--yes` to confirm without prompting. Optional: install the `sqlite3` CLI for consistent online snapshots of OpenCode and Codex databases during backup.
 
+Per-agent guides cover archived paths, authentication, and known limitations: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), and [GitHub Copilot](docs/agents/copilot.md). See [troubleshooting](docs/troubleshooting.md) for launch, restore, and update failures.
+
 ![Automated backup and restore demo](docs/media/demo-backup.gif)
 
 ## What it does
@@ -105,6 +107,12 @@ git clone https://github.com/winstonajr/mestrion.git
 cd mestrion
 make build
 make install
+```
+
+Install with Go (Go 1.27+ required; `mestrion` is placed in `GOBIN` or `$(go env GOPATH)/bin`):
+
+```bash
+go install github.com/winstonajr/mestrion/cmd/mestrion@latest
 ```
 
 Shell completion is generated locally:

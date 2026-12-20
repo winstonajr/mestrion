@@ -41,6 +41,8 @@ O Mestrion controla os agentes pelos adaptadores ACP. Instale os requisitos dos 
 
 Execute `mestrion doctor` para ver quais adaptadores estão instalados e o que falta. `mestrion setup` (ou `mestrion doctor --fix`) oferece executar os comandos de instalação que faltam após confirmação; use `--yes` para confirmar sem perguntar. Opcional: instale o CLI `sqlite3` para snapshots online consistentes dos bancos do OpenCode e do Codex durante o backup.
 
+Guias por agente explicam caminhos arquivados, autenticação e limitações conhecidas: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md) e [GitHub Copilot](docs/agents/copilot.md). Consulte [solução de problemas](docs/troubleshooting.md) para falhas de inicialização, restauração e atualização.
+
 ![Demo automática de backup e restauração](docs/media/demo-backup.gif)
 
 ## O que o Mestrion faz
@@ -105,6 +107,12 @@ git clone https://github.com/winstonajr/mestrion.git
 cd mestrion
 make build
 make install
+```
+
+Instale com Go (requer Go 1.27+; `mestrion` fica em `GOBIN` ou `$(go env GOPATH)/bin`):
+
+```bash
+go install github.com/winstonajr/mestrion/cmd/mestrion@latest
 ```
 
 O completion do shell é gerado localmente:
