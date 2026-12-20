@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("age-encryption.org/v1\n-> X25519 invalid\n")
