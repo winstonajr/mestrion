@@ -94,3 +94,23 @@ jobs:
 
       - name: Scan Go dependencies and source
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  restore-compatibility:
+    name: Backup restore compatibility (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test legacy archive and restore paths
+        run: go test -count=1 ./internal/backup -run '^(TestRestoreCompatibilityWithV061Archive|TestRestoreRejectsTraversal|TestCleanArchiveNameRejectsNUL|TestCleanArchiveNameRejectsPlatformSpecificPaths|TestRestoreRejectsSymlinkEscape|TestRestoreRefusesPreexistingSymlinkParent|TestRestoreRejectsWrongFormat|TestInspectListsManifestAndContentsWithoutExtracting)$'
