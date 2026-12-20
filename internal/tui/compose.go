@@ -164,8 +164,7 @@ func (m *Model) updateSuggestions() {
 		return
 	}
 	var exact bool
-	all := append(m.localCommands(), m.commands...)
-	for _, c := range all {
+	for _, c := range m.suggestionCommands() {
 		if strings.HasPrefix(c.Name, prefix) {
 			m.sugg = append(m.sugg, c)
 			exact = exact || c.Name == prefix

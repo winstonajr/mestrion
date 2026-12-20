@@ -56,13 +56,61 @@ func (m *Model) localCommands() []acp.Command {
 	var out []acp.Command
 	for _, a := range m.actions() {
 		if a.slash != "" {
-			out = append(out, acp.Command{Name: a.slash, Description: a.title})
+			out = append(out, acp.Command{Name: preferredSlashName(a.slash), Description: a.title})
 		}
 	}
-	out = append(out, acp.Command{Name: "modelo", Description: tr("Switch model", "Trocar modelo")})
-	out = append(out, acp.Command{Name: "agente", Description: tr("Switch agent", "Trocar agente")})
-	out = append(out, acp.Command{Name: "tema", Description: tr("Change theme", "Trocar tema")})
 	return out
+}
+
+func (m *Model) suggestionCommands() []acp.Command {
+	commands := m.localCommands()
+	seen := make(map[string]bool, len(commands)+len(m.commands))
+	for _, command := range commands {
+		seen[command.Name] = true
+	}
+	for _, command := range m.commands {
+		if isAlternateLocalSlash(command.Name) || seen[command.Name] {
+			continue
+		}
+		commands = append(commands, command)
+		seen[command.Name] = true
+	}
+	return commands
+}
+
+func preferredSlashName(name string) string {
+	switch name {
+	case "model":
+		return tr("model", "modelo")
+	case "agent":
+		return tr("agent", "agente")
+	case "theme":
+		return tr("theme", "tema")
+	default:
+		return name
+	}
+}
+
+func isAlternateLocalSlash(name string) bool {
+	switch name {
+	case "model", "modelo", "agent", "agente", "theme", "tema":
+		return name != preferredSlashName(localSlashCanonical(name))
+	default:
+		return false
+	}
+}
+
+func localSlashCanonical(name string) string {
+	switch name {
+	case "modelo":
+		return "model"
+	case "agente":
+		return "agent"
+	case "tema":
+		return "theme"
+	default:
+		return name
+	}
 }
 
 func (m *Model) isLocal(name string) bool {

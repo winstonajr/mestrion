@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/winstonajr/mestrion/internal/acp"
 	"github.com/winstonajr/mestrion/internal/agent"
+	"github.com/winstonajr/mestrion/internal/i18n"
 )
 
 func TestCollectEventBatchCoalescesUpdates(t *testing.T) {
@@ -110,17 +112,54 @@ func TestModelNameFallsBackToID(t *testing.T) {
 
 func TestModelSlashCommandAliases(t *testing.T) {
 	m := &Model{}
-	commands := m.localCommands()
-	found := map[string]bool{}
-	for _, command := range commands {
-		found[command.Name] = true
-	}
-	if !found["model"] || !found["modelo"] {
-		t.Fatalf("model command aliases missing: %v", found)
-	}
 	if !m.isLocal("model") || !m.isLocal("modelo") {
 		t.Fatal("model command alias is not recognized as local")
 	}
+}
+
+func TestSuggestionsUseLocalizedNamesAndDeduplicateAgentCommands(t *testing.T) {
+	tests := []struct {
+		name     string
+		locale   string
+		wantName string
+	}{
+		{name: "English", locale: "en", wantName: "model"},
+		{name: "Brazilian Portuguese", locale: "pt-BR", wantName: "modelo"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setTUILanguage(t, tt.locale)
+			m := New(agent.Claude(), nil, Options{}, nil, nil)
+			m.commands = []acp.Command{
+				{Name: "model", Description: "Agent duplicate"},
+				{Name: "modelo", Description: "Agent alias"},
+				{Name: "model", Description: "Repeated agent command"},
+			}
+			m.input.SetValue("/mod")
+
+			m.updateSuggestions()
+
+			var got []string
+			for _, command := range m.sugg {
+				got = append(got, command.Name)
+			}
+			if !reflect.DeepEqual(got, []string{tt.wantName}) {
+				t.Fatalf("suggestions = %v, want only %q", got, tt.wantName)
+			}
+		})
+	}
+}
+
+func setTUILanguage(t *testing.T, language string) {
+	t.Helper()
+	if err := i18n.SetOverride(language); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := i18n.SetOverride(""); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func TestThemeSlashCommandOpensPicker(t *testing.T) {
