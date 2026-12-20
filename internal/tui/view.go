@@ -56,7 +56,7 @@ func (m *Model) suggestionWindow() (start, count int) {
 	if len(m.sugg) == 0 {
 		return 0, 0
 	}
-	reserved := m.headerHeight() + m.input.Height() + m.statusHeight() + 1
+	reserved := m.headerHeight() + m.input.Height() + m.statusHeight() + 1 + m.composerGapRows()
 	if m.showHints() && m.overlay == overlayNone {
 		reserved++
 	}
@@ -84,7 +84,14 @@ func (m *Model) chromeHeight() int {
 	if len(m.pending) > 0 {
 		h++
 	}
-	return h
+	return h + m.composerGapRows()
+}
+
+func (m *Model) composerGapRows() int {
+	if m.height < 12 || m.overlay != overlayNone || len(m.sugg) > 0 || len(m.pending) > 0 {
+		return 0
+	}
+	return 1
 }
 
 func (m *Model) statusHeight() int {
@@ -169,6 +176,9 @@ func (m *Model) View() string {
 		}
 		line := "  " + styleSecondary.Render("◇") + " " + styleMuted.Render("skills") + "  " + strings.Join(names, "  ")
 		b.WriteString(m.centerContent(ansi.Truncate(line, m.contentWidth(), "…")) + "\n")
+	}
+	if m.composerGapRows() > 0 {
+		b.WriteString("\n")
 	}
 	b.WriteString(m.centerContent(m.inputView()))
 	b.WriteString("\n")

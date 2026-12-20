@@ -119,6 +119,33 @@ func TestContentWidthKeepsSideGutters(t *testing.T) {
 	}
 }
 
+func TestConversationHasBreathingRoomAboveComposer(t *testing.T) {
+	m := New(agent.Claude(), nil, Options{Cwd: t.TempDir()}, nil, nil)
+	m.sessionID = "session"
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m.tr.appendText(kindAgent, "", strings.Repeat("A long response keeps the transcript full. ", 40))
+	m.tr.finalize()
+	m.refresh()
+
+	lines := strings.Split(m.View(), "\n")
+	for i, line := range lines {
+		if strings.Contains(ansi.Strip(line), "❯") {
+			if i == 0 || lines[i-1] != "" {
+				t.Fatalf("composer should have a blank row above it; line %d is preceded by %q", i, lines[max(i-1, 0)])
+			}
+			return
+		}
+	}
+	t.Fatal("composer prompt not found in view")
+}
+
+func TestComposerGapIsOmittedOnShortTerminals(t *testing.T) {
+	m := &Model{height: 11}
+	if got := m.composerGapRows(); got != 0 {
+		t.Fatalf("composerGapRows() = %d, want 0 on short terminal", got)
+	}
+}
+
 func assertViewFits(t *testing.T, m *Model, width, height int) {
 	t.Helper()
 	lines := strings.Split(m.View(), "\n")
