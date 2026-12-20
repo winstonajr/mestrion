@@ -7,6 +7,8 @@ func Codex() Profile {
 		ID:                    "codex",
 		Name:                  "Codex",
 		Bin:                   "codex-acp",
+		InstallCommand:        "npm install -g @agentclientprotocol/codex-acp",
+		DocsURL:               "https://github.com/agentclientprotocol/codex-acp",
 		LoginHint:             "codex login",
 		WorkspaceSkillDirs:    []string{".agents"},
 		GlobalSkillDirs:       []string{".agents/skills", ".codex/skills"},

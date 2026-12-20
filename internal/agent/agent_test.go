@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/winstonajr/mestrion/internal/acp"
@@ -16,6 +17,17 @@ func TestAllOrdersMostToLeastUsed(t *testing.T) {
 	want := []string{"claude", "codex", "gemini", "opencode", "copilot"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
+	}
+}
+
+func TestProfilesExposeSetupMetadata(t *testing.T) {
+	for _, profile := range All() {
+		if strings.TrimSpace(profile.InstallCommand) == "" {
+			t.Errorf("%s has no install command", profile.ID)
+		}
+		if strings.TrimSpace(profile.DocsURL) == "" {
+			t.Errorf("%s has no docs URL", profile.ID)
+		}
 	}
 }
 

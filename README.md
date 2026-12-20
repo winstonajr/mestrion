@@ -29,6 +29,18 @@ msn rs mestrion-backup-YYYYMMDD-HHMMSS.tar.gz
 
 The short commands are aliases: `msn bk` is `mestrion backup`, and `msn rs` is `mestrion restore`. The installer verifies SHA-256 and skips the `msn` symlink if that command already exists on `PATH`.
 
+## Setup
+
+Mestrion drives the agents through their ACP adapters. Install the requirements for the agents you use:
+
+- **Claude Code**: `npm install -g @agentclientprotocol/claude-agent-acp`, then `claude-agent-acp --cli auth login`
+- **Codex**: `npm install -g @agentclientprotocol/codex-acp`, then `codex login`
+- **Gemini (Antigravity CLI)**: `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then `agy login`
+- **OpenCode**: `curl -fsSL https://opencode.ai/v2/install | bash`, then `opencode auth login`
+- **GitHub Copilot**: `curl -fsSL https://gh.io/copilot-install | bash`, then `copilot login`
+
+Run `mestrion doctor` to see which adapters are installed and what is missing. `mestrion setup` (or `mestrion doctor --fix`) offers to run the missing install commands after confirmation; use `--yes` to confirm without prompting. Optional: install the `sqlite3` CLI for consistent online snapshots of OpenCode and Codex databases during backup.
+
 ![Automated backup and restore demo](docs/media/demo-backup.gif)
 
 ## What it does

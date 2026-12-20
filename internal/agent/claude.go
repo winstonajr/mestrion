@@ -7,6 +7,8 @@ func Claude() Profile {
 		ID:                    "claude",
 		Name:                  "Claude Code",
 		Bin:                   "claude-agent-acp",
+		InstallCommand:        "npm install -g @agentclientprotocol/claude-agent-acp",
+		DocsURL:               "https://github.com/agentclientprotocol/claude-agent-acp",
 		LoginHint:             "claude-agent-acp --cli auth login",
 		WorkspaceSkillDirs:    []string{".claude"},
 		GlobalSkillDirs:       []string{".claude/skills"},

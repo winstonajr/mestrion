@@ -6,6 +6,8 @@ func Copilot() Profile {
 		ID:                    "copilot",
 		Name:                  "Copilot",
 		Bin:                   "copilot",
+		InstallCommand:        "curl -fsSL https://gh.io/copilot-install | bash",
+		DocsURL:               "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli",
 		Args:                  []string{"--acp"},
 		LoginHint:             "copilot login",
 		WorkspaceSkillDirs:    []string{".github", ".agents", ".claude"},

@@ -36,7 +36,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		case "restore":
 			return runRestore(args[1:], stdout, stderr)
 		case "doctor":
-			return runDoctor(args[1:], stdout, stderr)
+			return runDoctor(ctx, args[1:], os.Stdin, stdout, stderr)
+		case "setup":
+			return runSetup(ctx, args[1:], os.Stdin, stdout, stderr)
 		case "completion":
 			return runCompletion(args[1:], stdout)
 		case "update":
@@ -75,8 +77,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			"Usage: ",
 			"Uso: ",
 		), name, i18n.T(
-			" [options]\nCommands: backup (bk), restore (rs), doctor, update, completion (see --help)\n\nOptions:\n",
-			" [opções]\nComandos: backup (bk), restore (rs), doctor, update, completion (veja --help)\n\nOpções:\n",
+			" [options]\nCommands: backup (bk), restore (rs), doctor, setup, update, completion (see --help)\n\nOptions:\n",
+			" [opções]\nComandos: backup (bk), restore (rs), doctor, setup, update, completion (veja --help)\n\nOpções:\n",
 		))
 		fs.PrintDefaults()
 	}

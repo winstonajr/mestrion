@@ -21,6 +21,12 @@ type Profile struct {
 	Bin  string
 	Args []string
 
+	// InstallCommand is the shell command that installs the agent CLI or
+	// ACP adapter when Bin is missing from PATH.
+	InstallCommand string
+	// DocsURL is the official setup documentation for the agent or adapter.
+	DocsURL string
+
 	// LoginHint is shown when the agent asks for authentication.
 	LoginHint string
 

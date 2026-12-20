@@ -6,6 +6,8 @@ func OpenCode() Profile {
 		ID:                 "opencode",
 		Name:               "OpenCode",
 		Bin:                "opencode",
+		InstallCommand:     "curl -fsSL https://opencode.ai/v2/install | bash",
+		DocsURL:            "https://opencode.ai/docs/cli/",
 		Args:               []string{"acp"},
 		LoginHint:          "opencode auth login",
 		WorkspaceSkillDirs: []string{".opencode", ".claude", ".agents"},

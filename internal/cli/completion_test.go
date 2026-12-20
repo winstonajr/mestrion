@@ -18,8 +18,12 @@ func TestCompletionScriptsCoverBothNamesAgentsAndSubcommands(t *testing.T) {
 			if shell == "fish" {
 				agentFlag = "-l agent"
 			}
-			for _, want := range []string{"mestrion", "msn", "cc", "cx", "gm", "oc", "cp", "backup", "restore", "update", "doctor", agentFlag} {
-				if !strings.Contains(script, want) {
+			for _, want := range []string{"mestrion", "msn", "cc", "cx", "gm", "oc", "cp", "backup", "restore", "update", "doctor", "setup", "--fix", "--yes", agentFlag} {
+				needle := want
+				if shell == "fish" && strings.HasPrefix(want, "--") {
+					needle = `-l "` + strings.TrimPrefix(want, "--") + `"`
+				}
+				if !strings.Contains(script, needle) {
 					t.Errorf("%s completion missing %q", shell, want)
 				}
 			}
