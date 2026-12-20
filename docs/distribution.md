@@ -1,8 +1,14 @@
 # Package managers and installers
 
-The repository includes installation manifests for Homebrew (`packaging/homebrew/mestrion.rb`), Scoop (`packaging/scoop/mestrion.json`), and Arch Linux (`packaging/aur/PKGBUILD`). These currently describe release `0.2.0`; the release workflow renders versioned manifests from the actual checksums for each new release.
+Each GitHub release contains six platform archives and a SHA-256 checksum file. The `install.sh` and `install.ps1` scripts stay in the repository and are used from `main`; they are not duplicated as release assets.
 
-The Homebrew formula installs both `mestrion` and `msn`. Scoop exposes `msn` as an additional shim. The AUR package creates `/usr/bin/msn` as a symlink.
+The repository also includes package-manager templates for Homebrew (`packaging/homebrew/mestrion.rb`), Scoop (`packaging/scoop/mestrion.json`), and Arch Linux (`packaging/aur/PKGBUILD`). To render versioned manifests from release files, download the archives and checksum file into `dist/`, then run:
+
+```sh
+python3 .github/scripts/generate-packages.py <version>
+```
+
+The generated manifests are maintainer files and are not attached to GitHub releases. The Homebrew formula installs both `mestrion` and `msn`; Scoop exposes `msn` as an additional shim; the AUR package creates `/usr/bin/msn` as a symlink.
 
 Windows users can install the latest release from PowerShell:
 
