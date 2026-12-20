@@ -33,12 +33,14 @@ Paths below are relative to the user's home directory.
 
 | Agent | Included | Excluded or conditional |
 |---|---|---|
-| Claude Code | `~/.claude` settings, skills, agents/commands, plugins, projects, transcripts and history; `~/.claude.json` global config, MCP servers and project state | Debug logs, caches, downloads, backups, shell snapshots and session environment; `.credentials.json` only with `--include-auth`; macOS Keychain credentials are not archived |
-| Codex | `~/.codex` config, skills, sessions/index, memories, rules, SQLite state/history and plugins | Cache, logs, temporary files, locks/sockets and `vendor_imports`; `auth.json` only with `--include-auth` |
-| Gemini | `~/.gemini/config`, `antigravity-cli` (except `bin`, `log`, `cache`), `antigravity-acp`, settings, project list and history | `oauth_creds.json`, `google_accounts.json` and `acp_token.json` only with `--include-auth` |
-| OpenCode | `~/.config/opencode` and `~/.local/share/opencode`, including `opencode.db` and tool output | Logs, shell, snapshots and repos; `auth.json` only with `--include-auth` |
-| Copilot | `~/.copilot` configuration, MCP settings, session histories and skills | Logs and lock files |
+| [Claude Code](agents/claude.md) | `~/.claude` settings, skills, agents/commands, plugins, projects, transcripts and history; `~/.claude.json` global config, MCP servers and project state | Debug logs, caches, downloads, backups, shell snapshots and session environment; `.credentials.json` only with `--include-auth`; macOS Keychain credentials are not archived |
+| [Codex](agents/codex.md) | `~/.codex` config, skills, sessions/index, memories, rules, SQLite state/history and plugins | Cache, logs, temporary files, locks/sockets and `vendor_imports`; `auth.json` only with `--include-auth` |
+| [Gemini](agents/gemini.md) | `~/.gemini/config`, `antigravity-cli` (except `bin`, `log`, `cache`), `antigravity-acp`, settings, project list and history | `oauth_creds.json`, `google_accounts.json` and `acp_token.json` only with `--include-auth` |
+| [OpenCode](agents/opencode.md) | `~/.config/opencode` and `~/.local/share/opencode`, including `opencode.db` and tool output | Logs, shell, snapshots and repos; `auth.json` only with `--include-auth` |
+| [Copilot](agents/copilot.md) | `~/.copilot` configuration, MCP settings, session histories and skills | Logs and lock files |
 | Shared | `~/.agents/skills` and relative symlinks inside archived trees | Symlinks pointing outside the home directory are skipped with a warning |
+
+For setup commands and failure recovery, see [per-agent setup](agents/) and [troubleshooting](troubleshooting.md).
 
 ## SQLite, credentials, and permissions
 
