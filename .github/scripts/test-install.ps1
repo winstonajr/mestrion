@@ -52,7 +52,7 @@ try {
         throw "The installer did not create mestrion.exe."
     }
     $versionOutput = & $installedBinary --version
-    if ($LASTEXITCODE -ne 0 -or $versionOutput -notmatch "mestrion dev") {
+    if ($LASTEXITCODE -ne 0 -or $versionOutput -notmatch "mestrion(\.exe)? dev") {
         throw "The installed executable failed its --version smoke test: $versionOutput"
     }
 
