@@ -107,6 +107,9 @@ func (m *Model) handleEvent(ev acp.Event) {
 			m.autoApprove(ev)
 			break
 		}
+		if len(m.perms) == 0 {
+			m.permissionIndex = defaultPermissionIndex(ev.Params.Options)
+		}
 		m.perms = append(m.perms, ev)
 		m.overlay = overlayPermission
 		m.input.Blur()

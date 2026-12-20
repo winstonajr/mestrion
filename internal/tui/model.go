@@ -92,6 +92,7 @@ type Model struct {
 	agents                  agentPicker
 	themes                  themePicker
 	perms                   []acp.PermissionEvent
+	permissionIndex         int
 	switching               bool
 	switchAfterPrompt       *agent.Profile
 	showSessionsAfterSwitch bool
