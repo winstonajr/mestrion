@@ -76,7 +76,7 @@ try {
     $aliasPath = Join-Path $existingAliasDir "msn.exe"
     Set-Content -Path $aliasPath -Value "existing command"
     & $InstallerPath -Version $tag -InstallDir $existingAliasDir -Repository "fixture/mestrion"
-    if ((Get-Content -Raw -Path $aliasPath) -ne "existing command") {
+    if ((Get-Content -Raw -Path $aliasPath).TrimEnd() -ne "existing command") {
         throw "The installer modified a pre-existing msn.exe command."
     }
 
