@@ -54,6 +54,9 @@ jobs:
       - name: Test release manifest generation
         run: python3 .github/scripts/test-generate-packages.py
 
+      - name: Test release artifact verifier and shell installer
+        run: python3 .github/scripts/test-release-artifacts.py
+
       - name: Run go vet
         run: go vet ./...
 
@@ -178,6 +181,11 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: python3 .github/scripts/generate-packages.py "$VERSION"
+
+      - name: Verify release archives and checksums
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python3 .github/scripts/verify-release-artifacts.py "$VERSION"
 
       - name: Create tag and GitHub Release
         env:
