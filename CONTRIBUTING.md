@@ -19,6 +19,14 @@ make lint
 
 `make check` is required. `make lint` also runs `golangci-lint` when it is installed.
 
+Run a bounded backup fuzz session with one target at a time:
+
+```bash
+go test ./internal/backup -run='^$' -fuzz='^FuzzScanArchive$' -fuzztime=30s
+```
+
+See [fuzz testing and crash triage](docs/security.md#fuzz-testing-and-crash-triage) for the target list and failure workflow.
+
 ## Adding an agent
 
 1. Add a profile constructor in `internal/agent/` with its launch command, ACP arguments, skill roots, backup entries, and authentication paths.

@@ -1,0 +1,62 @@
+name: Fuzz
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+  schedule:
+    - cron: '17 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: 'Duration per target (Go duration, for example 30s or 5m)'
+        required: false
+        default: '30s'
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Fuzz backup (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - FuzzScanArchive
+          - FuzzScanEncryptedArchive
+          - FuzzCleanArchiveName
+          - FuzzValidateRestoreParents
+          - FuzzValidateSymlinkTarget
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run bounded fuzz session
+        env:
+          FUZZ_TARGET: ${{ matrix.target }}
+          FUZZTIME: ${{ github.event_name == 'schedule' && '5m' || inputs.fuzztime || '10s' }}
+        run: go test ./internal/backup -run='^$' -fuzz="^${FUZZ_TARGET}$" -fuzztime="${FUZZTIME}"
+
+      - name: Upload failing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failure-${{ matrix.target }}
+          path: internal/backup/testdata/fuzz/${{ matrix.target }}
+          if-no-files-found: ignore
+          retention-days: 14
