@@ -80,6 +80,7 @@ Demo sources and generated GIFs live in [`docs/media/`](docs/media/).
 |---|---|---|
 | Backup | `msn bk` | `mestrion backup` |
 | Restore | `msn rs <archive>` | `mestrion restore <archive>` |
+| Agent diagnostics | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
 | Codex | `msn cx` | `mestrion --agent codex` |
 | Gemini | `msn gm` | `mestrion --agent gemini` |
@@ -126,11 +127,13 @@ mestrion completion powershell | Out-String | Invoke-Expression
 
 The completion scripts cover both `mestrion` and `msn`. Agent selection precedence is `--agent`/`-a`, `MESTRION_AGENT`, the last successfully used agent in `~/.config/mestrion/config.json`, then the first installed agent in preference order. See [completion setup](docs/keybindings.md#shell-completion).
 
+`mestrion doctor` reports installed agents and local readiness details. ACP initialization checks are opt-in: run `mestrion doctor --acp` (or `--acp --json`) to verify each installed agent's ACP handshake. The check uses a five-second timeout by default, configurable up to 30 seconds with `--acp-timeout`; it does not create an agent session. See [troubleshooting](docs/troubleshooting.md).
+
 The TUI checks GitHub in the background at startup and automatically downloads and installs newer releases after verifying their SHA-256 checksums. The current session continues running; the updated binary is used the next time Mestrion starts. After replacement, Mestrion runs `--version` as a smoke check and automatically restores the previous binary if it fails. Package-manager, source, and `go install` installations are detected and skipped in favor of updating through their installer. Run `mestrion update` to install immediately, `mestrion update --check` to report whether an update is available without installing, or `mestrion update --channel beta` (or `MESTRION_UPDATE_CHANNEL=beta`) to include prereleases. Set `MESTRION_NO_UPDATE=1` to disable automatic updates.
 
 ## Backup details and safety
 
-See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings and completion](docs/keybindings.md), and [security and privacy](docs/security.md).
+See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings and completion](docs/keybindings.md), [troubleshooting](docs/troubleshooting.md), and [security and privacy](docs/security.md).
 
 **Security summary:** Mestrion writes archives locally with mode `0600`; authentication files are omitted unless `--include-auth` is requested. Mestrion does not upload archives or contact agent providers for backup/restore. Restore validates archive paths and symlink targets before writing. If you opt into context transfer during an agent switch, the exact previewed summary is sent to the newly selected agent provider and may contain sensitive details.
 

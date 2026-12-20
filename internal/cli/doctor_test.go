@@ -1,18 +1,58 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/winstonajr/mestrion/internal/agent"
 )
+
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("MESTRION_TEST_ACP_MODE"); mode != "" {
+		runFakeACPAgent(mode)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func runFakeACPAgent(mode string) {
+	if mode == "exit" {
+		return
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		if mode == "timeout" {
+			continue
+		}
+		var request struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
+			return
+		}
+		if mode == "protocol_failure" {
+			fmt.Printf("{\"jsonrpc\":\"2.0\",\"id\":%s,\"error\":{\"code\":-32000,\"message\":\"test failure\"}}\n", request.ID)
+			return
+		}
+		if request.Method != "initialize" {
+			fmt.Printf("{\"jsonrpc\":\"2.0\",\"id\":%s,\"error\":{\"code\":-32601,\"message\":\"unexpected method\"}}\n", request.ID)
+			return
+		}
+		fmt.Printf("{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1}}\n", request.ID)
+		return
+	}
+}
 
 func TestDoctorJSONReportsReadinessWithoutSecrets(t *testing.T) {
 	home := t.TempDir()
@@ -41,6 +81,9 @@ func TestDoctorJSONReportsReadinessWithoutSecrets(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "doctor-must-not-print-this") {
 		t.Fatal("doctor output exposed credential contents")
+	}
+	if strings.Contains(out.String(), `"acp_initialization"`) {
+		t.Fatal("doctor included ACP results without the opt-in flag")
 	}
 	var report doctorReport
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
@@ -262,5 +305,79 @@ func TestSetupCommandInstallsMissingAdapters(t *testing.T) {
 	}
 	if calls != len(agent.All()) {
 		t.Fatalf("installer calls = %d, want %d", calls, len(agent.All()))
+	}
+}
+
+func TestDoctorACPTimeoutValidation(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "timeout requires ACP opt-in", args: []string{"--acp-timeout", "1s"}, want: "--acp-timeout requires --acp"},
+		{name: "timeout is bounded", args: []string{"--acp", "--acp-timeout", "31s"}, want: "no more than 30s"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := runDoctor(context.Background(), tt.args, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("runDoctor() error = %v, want text %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestDoctorACPResultJSONShape(t *testing.T) {
+	data, err := json.Marshal(doctorAgent{
+		ACPInitialization: &doctorACPResult{Status: "initialized"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		ACPInitialization struct {
+			Status string `json:"status"`
+		} `json:"acp_initialization"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.ACPInitialization.Status != "initialized" {
+		t.Fatalf("ACP status = %q, want initialized", result.ACPInitialization.Status)
+	}
+}
+
+func TestDoctorACPInitialization(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := agent.Profile{
+		ID:   "doctor-test",
+		Name: "Doctor Test Agent",
+		Bin:  executable,
+		Args: []string{"-test.run=^TestDoctorACPHelper$"},
+	}
+	tests := []struct {
+		name       string
+		mode       string
+		timeout    time.Duration
+		wantStatus string
+	}{
+		{name: "initialized", mode: "success", timeout: 5 * time.Second, wantStatus: "initialized"},
+		{name: "protocol failure", mode: "protocol_failure", timeout: 5 * time.Second, wantStatus: "failed"},
+		{name: "process exits before initialize", mode: "exit", timeout: 5 * time.Second, wantStatus: "failed"},
+		{name: "timeout", mode: "timeout", timeout: 300 * time.Millisecond, wantStatus: "timeout"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("MESTRION_TEST_ACP_MODE", tt.mode)
+			result := checkACPInitialization(profile, tt.timeout)
+			if result.Status != tt.wantStatus {
+				t.Fatalf("checkACPInitialization() status = %q, want %q", result.Status, tt.wantStatus)
+			}
+		})
 	}
 }

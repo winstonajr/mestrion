@@ -64,3 +64,17 @@ Authentication files are excluded by default. If you migrate with `--include-aut
 ## `msn` alias conflicts
 
 The installer creates `msn` only when no `msn` command already exists. If Mestrion skipped the alias, call `mestrion` directly or choose a different alias in your shell configuration.
+
+## Check agent ACP initialization
+
+`mestrion doctor` reports installed agent binaries, versions, detected credential files, and estimated backup sizes. To also check whether installed agents can start their ACP protocol, run:
+
+```sh
+mestrion doctor --acp
+```
+
+Add `--json` to get an `acp_initialization.status` result for each agent. Possible statuses are `initialized`, `failed`, `timeout`, and `not_installed`. The default timeout is five seconds per agent; set `--acp-timeout 10s` to change it (maximum 30 seconds).
+
+This check is opt-in. It starts the agent in ACP mode and sends only the protocol `initialize` request; it does not create an ACP session or write Mestrion configuration. A `failed` result can mean the agent process exited or rejected the initialization request. A `timeout` means it did not complete initialization within the configured limit.
+
+If initialization fails, confirm that the agent's ACP adapter is installed and up to date, then run its normal login command if needed. The doctor check does not validate account access or send a prompt.

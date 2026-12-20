@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/winstonajr/mestrion/internal/acp"
 	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/backup"
 	"github.com/winstonajr/mestrion/internal/i18n"
@@ -43,17 +44,22 @@ type doctorReport struct {
 	Agents  []doctorAgent `json:"agents"`
 }
 
+type doctorACPResult struct {
+	Status string `json:"status"`
+}
+
 type doctorAgent struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	Binary             string   `json:"binary"`
-	Installed          bool     `json:"installed"`
-	Version            string   `json:"version,omitempty"`
-	CredentialsPresent bool     `json:"credentials_file_detected"`
-	EstimatedBytes     int64    `json:"estimated_backup_bytes"`
-	InstallCommand     string   `json:"install_command,omitempty"`
-	DocsURL            string   `json:"docs_url,omitempty"`
-	Warnings           []string `json:"warnings,omitempty"`
+	ID                 string           `json:"id"`
+	Name               string           `json:"name"`
+	Binary             string           `json:"binary"`
+	Installed          bool             `json:"installed"`
+	Version            string           `json:"version,omitempty"`
+	CredentialsPresent bool             `json:"credentials_file_detected"`
+	EstimatedBytes     int64            `json:"estimated_backup_bytes"`
+	InstallCommand     string           `json:"install_command,omitempty"`
+	DocsURL            string           `json:"docs_url,omitempty"`
+	Warnings           []string         `json:"warnings,omitempty"`
+	ACPInitialization  *doctorACPResult `json:"acp_initialization,omitempty"`
 }
 
 func runDoctor(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -70,9 +76,13 @@ func runDoctorCommand(ctx context.Context, name string, args []string, stdin io.
 	var jsonOutput bool
 	fix := name == "setup"
 	yes := false
+	checkACP := false
+	acpTimeout := 5 * time.Second
 	if name == "doctor" {
 		fs.BoolVar(&jsonOutput, "json", false, i18n.T("output JSON", "gera saída JSON"))
 		fs.BoolVar(&fix, "fix", false, i18n.T("offer to install missing agent adapters", "oferece instalar adaptadores de agentes ausentes"))
+		fs.BoolVar(&checkACP, "acp", false, i18n.T("check ACP initialization for installed agents", "verifica a inicialização ACP dos agentes instalados"))
+		fs.DurationVar(&acpTimeout, "acp-timeout", 5*time.Second, i18n.T("ACP initialization timeout (maximum 30s)", "tempo limite da inicialização ACP (máximo de 30s)"))
 	}
 	fs.BoolVar(&yes, "yes", false, i18n.T("confirm adapter installs without prompting (use with --fix or setup)", "confirma instalações de adaptadores sem perguntar (use com --fix ou setup)"))
 	fs.BoolVar(&yes, "y", false, i18n.T("alias for --yes", "atalho para --yes"))
@@ -81,7 +91,7 @@ func runDoctorCommand(ctx context.Context, name string, args []string, stdin io.
 		if name == "setup" {
 			_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), " setup [--yes]\n")
 		} else {
-			_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), " doctor [--json] [--fix] [--yes]\n")
+			_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), " doctor [--json] [--acp] [--acp-timeout duration] [--fix] [--yes]\n")
 		}
 		fs.PrintDefaults()
 	}
@@ -97,11 +107,23 @@ func runDoctorCommand(ctx context.Context, name string, args []string, stdin io.
 	if jsonOutput && fix {
 		return errors.New(i18n.T("--json cannot be combined with --fix", "--json não pode ser combinado com --fix"))
 	}
+	acpTimeoutSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "acp-timeout" {
+			acpTimeoutSet = true
+		}
+	})
+	if acpTimeoutSet && !checkACP {
+		return errors.New(i18n.T("--acp-timeout requires --acp", "--acp-timeout exige --acp"))
+	}
+	if checkACP && (acpTimeout <= 0 || acpTimeout > 30*time.Second) {
+		return errors.New(i18n.T("--acp-timeout must be greater than 0 and no more than 30s", "--acp-timeout deve ser maior que 0 e não pode exceder 30s"))
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
-	report, err := diagnose(home)
+	report, err := diagnose(home, checkACP, acpTimeout)
 	if err != nil {
 		return err
 	}
@@ -189,7 +211,7 @@ func confirmAdapterInstall(reader *bufio.Reader, out io.Writer, name, command st
 	return answer == "y" || answer == "yes" || answer == "s" || answer == "sim", nil
 }
 
-func diagnose(home string) (report doctorReport, retErr error) {
+func diagnose(home string, checkACP bool, acpTimeout time.Duration) (report doctorReport, retErr error) {
 	_, sqliteErr := exec.LookPath("sqlite3")
 	report.SQLite3 = sqliteErr == nil
 
@@ -237,6 +259,10 @@ func diagnose(home string) (report doctorReport, retErr error) {
 				item.Version = truncate(line, 120)
 			}
 		}
+		if checkACP {
+			result := checkACPInitialization(profile, acpTimeout)
+			item.ACPInitialization = &result
+		}
 
 		archive := filepath.Join(tmp, profile.ID+".tar.gz")
 		result, err := backup.Create(backup.Options{
@@ -251,6 +277,31 @@ func diagnose(home string) (report doctorReport, retErr error) {
 		report.Agents = append(report.Agents, item)
 	}
 	return report, nil
+}
+
+func checkACPInitialization(profile agent.Profile, timeout time.Duration) doctorACPResult {
+	if !profile.Installed() {
+		return doctorACPResult{Status: "not_installed"}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	client, err := acp.Start(ctx, profile.Bin, profile.LaunchArgs(false), io.Discard)
+	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return doctorACPResult{Status: "timeout"}
+		}
+		return doctorACPResult{Status: "failed"}
+	}
+	initErr := client.Initialize(ctx)
+	closeErr := client.Close()
+	if errors.Is(initErr, context.DeadlineExceeded) {
+		return doctorACPResult{Status: "timeout"}
+	}
+	if initErr != nil || closeErr != nil {
+		return doctorACPResult{Status: "failed"}
+	}
+	return doctorACPResult{Status: "initialized"}
 }
 
 func printDoctor(out io.Writer, report doctorReport) error {
@@ -295,6 +346,22 @@ func printDoctor(out io.Writer, report doctorReport) error {
 		}
 		for _, warning := range item.Warnings {
 			if err := writeOutputLine(out, "  "+i18n.T("warning: ", "aviso: ")+warning); err != nil {
+				return err
+			}
+		}
+		if item.ACPInitialization != nil {
+			status := item.ACPInitialization.Status
+			switch status {
+			case "initialized":
+				status = i18n.T("initialized", "inicializado")
+			case "not_installed":
+				status = i18n.T("not installed", "não instalado")
+			case "timeout":
+				status = i18n.T("timed out", "tempo esgotado")
+			default:
+				status = i18n.T("failed", "falhou")
+			}
+			if err := writeOutputLine(out, i18n.F("  ACP initialization: %s", "  Inicialização ACP: %s", status)); err != nil {
 				return err
 			}
 		}

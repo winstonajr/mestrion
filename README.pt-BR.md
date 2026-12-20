@@ -80,6 +80,7 @@ Fontes das demos e GIFs gerados ficam em [`docs/media/`](docs/media/).
 |---|---|---|
 | Backup | `msn bk` | `mestrion backup` |
 | Restauração | `msn rs <arquivo>` | `mestrion restore <arquivo>` |
+| Diagnóstico dos agentes | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
 | Codex | `msn cx` | `mestrion --agent codex` |
 | Gemini | `msn gm` | `mestrion --agent gemini` |
@@ -126,11 +127,13 @@ mestrion completion powershell | Out-String | Invoke-Expression
 
 Os scripts de completion atendem `mestrion` e `msn`. A seleção do agente segue: `--agent`/`-a`, `MESTRION_AGENT`, último agente usado com sucesso em `~/.config/mestrion/config.json` e, por fim, primeiro agente instalado na ordem de preferência. Veja [como configurar](docs/keybindings.md#shell-completion).
 
+`mestrion doctor` informa quais agentes estão instalados e detalhes locais de prontidão. A verificação de inicialização ACP é opcional: execute `mestrion doctor --acp` (ou `--acp --json`) para verificar a negociação ACP de cada agente instalado. O limite padrão é de cinco segundos, configurável até 30 segundos com `--acp-timeout`; a verificação não cria uma sessão do agente. Consulte [solução de problemas](docs/troubleshooting.pt-BR.md).
+
 Ao iniciar, a TUI verifica o GitHub em segundo plano e baixa e instala automaticamente releases novas após conferir os checksums SHA-256. A sessão atual continua funcionando; o binário atualizado será usado na próxima inicialização. Após a substituição, o Mestrion executa `--version` como teste rápido e restaura automaticamente o binário anterior se ele falhar. Instalações via gerenciador de pacotes, código-fonte e `go install` são detectadas e ignoradas, priorizando a atualização pelo instalador correspondente. Execute `mestrion update` para instalar na hora, `mestrion update --check` para informar se há atualização disponível sem instalar ou `mestrion update --channel beta` (ou `MESTRION_UPDATE_CHANNEL=beta`) para incluir pré-releases. Defina `MESTRION_NO_UPDATE=1` para desativar as atualizações automáticas.
 
 ## Detalhes e segurança
 
-Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [atalhos e completion](docs/keybindings.md) e [segurança e privacidade](docs/security.md).
+Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [atalhos e completion](docs/keybindings.md), [solução de problemas](docs/troubleshooting.pt-BR.md) e [segurança e privacidade](docs/security.md).
 
 Arquivos no formato `mestrion-backup/v1`, inclusive os criados por versões anteriores como a v0.6.1, continuam compatíveis para inspeção e restauração. O campo da versão do Mestrion no manifesto é apenas informativo; formatos incompatíveis no futuro usarão um novo identificador. Os testes de restauração e caminhos são executados no Linux, macOS e Windows; veja a [política de compatibilidade](docs/backup.md#backup-format-compatibility).
 
