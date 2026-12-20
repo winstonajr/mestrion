@@ -132,6 +132,8 @@ Ao iniciar, a TUI verifica o GitHub em segundo plano e baixa e instala automatic
 
 Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [atalhos e completion](docs/keybindings.md) e [segurança e privacidade](docs/security.md).
 
+Arquivos no formato `mestrion-backup/v1`, inclusive os criados por versões anteriores como a v0.6.1, continuam compatíveis para inspeção e restauração. O campo da versão do Mestrion no manifesto é apenas informativo; formatos incompatíveis no futuro usarão um novo identificador. Os testes de restauração e caminhos são executados no Linux, macOS e Windows; veja a [política de compatibilidade](docs/backup.md#backup-format-compatibility).
+
 **Resumo de segurança:** o Mestrion grava os arquivos localmente com permissão `0600`; arquivos de autenticação ficam de fora, a menos que `--include-auth` seja solicitado. O Mestrion não envia arquivos de backup nem contata provedores durante backup/restore. A restauração valida caminhos e destinos de symlinks antes de gravar. Se você optar por transferir contexto ao trocar de agente, o resumo exato exibido na prévia será enviado ao provedor do novo agente e poderá conter informações sensíveis.
 
 ## Desenvolvimento

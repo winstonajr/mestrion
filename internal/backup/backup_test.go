@@ -767,7 +767,7 @@ func TestRestoreRefusesPreexistingSymlinkParent(t *testing.T) {
 	writeFile(t, marker, "unchanged")
 	home := t.TempDir()
 	if err := os.Symlink(outside, filepath.Join(home, ".copilot")); err != nil {
-		t.Fatal(err)
+		t.Skipf("symlink creation is unavailable on this platform: %v", err)
 	}
 	archive := filepath.Join(t.TempDir(), "symlink-parent.tar.gz")
 	makeArchive(t, archive, Format, map[string]string{
@@ -839,5 +839,50 @@ func TestInspectListsManifestAndContentsWithoutExtracting(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Path != ".codex/config.toml" || entries[0].Type != "file" || entries[0].Size != 5 {
 		t.Fatalf("unexpected entries: %+v", entries)
+	}
+}
+
+func TestRestoreCompatibilityWithV061Archive(t *testing.T) {
+	archive := filepath.Join("testdata", "mestrion-backup-v1-v0.6.1.tar.gz")
+	manifest, entries, err := Inspect(archive)
+	if err != nil {
+		t.Fatalf("Inspect legacy archive: %v", err)
+	}
+	if manifest.Format != Format || !strings.HasPrefix(manifest.Version, "v0.6.1") {
+		t.Fatalf("unexpected legacy manifest: %+v", manifest)
+	}
+	if manifest.Files != 2 || len(entries) != 5 {
+		t.Fatalf("legacy manifest entries = %d files, %d paths; want 2 files, 5 paths", manifest.Files, len(entries))
+	}
+
+	dest := t.TempDir()
+	result, err := Restore(RestoreOptions{Archive: archive, Home: dest})
+	if err != nil {
+		t.Fatalf("Restore legacy archive: %v", err)
+	}
+	if result.Files != 2 || result.Bytes != manifest.Bytes {
+		t.Fatalf("restore result = %d files, %d bytes; want 2 files, %d bytes", result.Files, result.Bytes, manifest.Bytes)
+	}
+	for path, want := range map[string]string{
+		".claude/settings.json":          "{\"model\":\"sonnet\",\"theme\":\"legacy-test\"}\n",
+		".claude/skills/review/SKILL.md": "# Legacy fixture skill\n\nRestored from Mestrion v0.6.1.\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(path)))
+		if err != nil || string(got) != want {
+			t.Errorf("restored %s = %q, %v; want %q", path, got, err, want)
+		}
+	}
+
+	conflictResult, err := Restore(RestoreOptions{Archive: archive, Home: dest})
+	if err == nil || len(conflictResult.Conflicts) != 2 {
+		t.Fatalf("restore over existing files = conflicts %v, error %v; want 2 conflicts", conflictResult.Conflicts, err)
+	}
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "modified")
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest, Force: true}); err != nil {
+		t.Fatalf("force restore legacy archive: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != "{\"model\":\"sonnet\",\"theme\":\"legacy-test\"}\n" {
+		t.Fatalf("force restore settings = %q, %v", got, err)
 	}
 }

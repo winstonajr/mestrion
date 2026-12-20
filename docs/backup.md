@@ -42,6 +42,12 @@ Paths below are relative to the user's home directory.
 
 For setup commands and failure recovery, see [per-agent setup](agents/) and [troubleshooting](troubleshooting.md).
 
+## Backup format compatibility
+
+Mestrion continues to inspect and restore archives using the `mestrion-backup/v1` format, including the archive produced by the v0.6.1 release kept in `internal/backup/testdata/` from synthetic Claude settings and skill files. Host-specific metadata was removed from the fixture. The `mestrion_version` manifest field is informational; restore compatibility is determined by the format identifier, not the version of Mestrion that created the archive. Archives with unknown format identifiers are rejected.
+
+Platform CI exercises legacy inspection and restore, conflict handling, path validation, and symlink protection on Linux, macOS, and Windows. The pre-existing-symlink test is skipped when the runner cannot create symlinks. Any future incompatible archive layout must use a new format identifier while retaining v1 restore support.
+
 ## SQLite, credentials, and permissions
 
 When `sqlite3` is installed, OpenCode and Codex databases are copied with SQLite's online `.backup`. For OpenCode backups without authentication, the `credential`, `account`, and `env_secret` tables are cleared and the snapshot is vacuumed. If `sqlite3` is unavailable or snapshotting fails, Mestrion copies the raw database and reports a warning.
