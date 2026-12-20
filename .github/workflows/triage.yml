@@ -1,0 +1,104 @@
+name: Triage Labels
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - edited
+
+permissions:
+  contents: read
+
+jobs:
+  issue-labels:
+    name: Label new issues
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Apply issue template labels
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const title = (issue.title || '').trim();
+            const existing = new Set((issue.labels || []).map((label) => label.name));
+            const labels = new Set();
+
+            if (/^\[Bug\]/i.test(title)) labels.add('bug');
+            if (/^\[Feature\]/i.test(title)) labels.add('enhancement');
+            if (/^\[Agent\]/i.test(title)) {
+              labels.add('enhancement');
+              labels.add('agent');
+            }
+            if (labels.size === 0 && existing.size === 0) labels.add('needs-triage');
+
+            const toAdd = [...labels].filter((label) => !existing.has(label));
+            if (toAdd.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: toAdd,
+              });
+            }
+
+  pr-labels:
+    name: Label new pull requests
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Apply Conventional Commit and scope labels
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const title = (pr.title || '').trim();
+            const existing = new Set((pr.labels || []).map((label) => label.name));
+            const labels = new Set();
+            const match = title.match(/^([a-zA-Z]+)(?:\(([^)]*)\))?(!)?:\s/);
+
+            if (match) {
+              const type = match[1].toLowerCase();
+              if (type === 'feat') labels.add('enhancement');
+              if (type === 'fix') labels.add('bug');
+              if (type === 'docs') labels.add('documentation');
+              if (type === 'ci') {
+                labels.add('ci');
+                labels.add('github_actions');
+              }
+              if (type === 'build') labels.add('dependencies');
+
+              const scope = (match[2] || '').toLowerCase();
+              if (scope === 'backup') labels.add('backup');
+              if (scope === 'agent' || scope === 'acp') labels.add('agent');
+              if (scope === 'cli') labels.add('cli');
+              if (scope === 'tui') labels.add('tui');
+              if (scope === 'update' || scope === 'updater') labels.add('updater');
+              if (scope === 'security') labels.add('security');
+              if (scope === 'ci') {
+                labels.add('ci');
+                labels.add('github_actions');
+              }
+            }
+            if (labels.size === 0 && existing.size === 0) labels.add('needs-triage');
+
+            const toAdd = [...labels].filter((label) => !existing.has(label));
+            if (toAdd.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: toAdd,
+              });
+            }

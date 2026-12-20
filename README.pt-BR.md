@@ -136,6 +136,10 @@ Arquivos no formato `mestrion-backup/v1`, inclusive os criados por versões ante
 
 **Resumo de segurança:** o Mestrion grava os arquivos localmente com permissão `0600`; arquivos de autenticação ficam de fora, a menos que `--include-auth` seja solicitado. O Mestrion não envia arquivos de backup nem contata provedores durante backup/restore. A restauração valida caminhos e destinos de symlinks antes de gravar. Se você optar por transferir contexto ao trocar de agente, o resumo exato exibido na prévia será enviado ao provedor do novo agente e poderá conter informações sensíveis.
 
+## Comunidade e suporte
+
+Use as [Discussões do GitHub](https://github.com/winstonajr/mestrion/discussions) para dúvidas de configuração, ajuda de uso e ideias, e abra [issues](https://github.com/winstonajr/mestrion/issues/new/choose) para bugs reproduzíveis e pedidos de recursos. Consulte [SUPPORT.md](SUPPORT.md) para todos os canais de suporte, [GOVERNANCE.md](GOVERNANCE.md) para papéis e decisões do projeto e [SECURITY.md](SECURITY.md) para relatar uma vulnerabilidade em privado. Comece a contribuir com uma [`good first issue`](https://github.com/winstonajr/mestrion/labels/good%20first%20issue).
+
 ## Desenvolvimento
 
 ```bash

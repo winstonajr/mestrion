@@ -1,0 +1,10 @@
+# Default owner for the repository.
+* @winstonajr
+
+# Security, release, and repository automation.
+/.github/ @winstonajr
+/SECURITY.md @winstonajr
+/docs/security.md @winstonajr
+/install.sh @winstonajr
+/install.ps1 @winstonajr
+/internal/updater/ @winstonajr

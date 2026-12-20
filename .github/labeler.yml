@@ -1,0 +1,106 @@
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+          - "docs/**"
+          - ".github/ISSUE_TEMPLATE/**"
+          - ".github/PULL_REQUEST_TEMPLATE.md"
+
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/workflows/**"
+          - ".github/scripts/**"
+          - ".github/dependabot.yml"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/workflows/**"
+          - ".github/scripts/**"
+          - "Makefile"
+
+go:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.go"
+          - "go.mod"
+          - "go.sum"
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "go.mod"
+          - "go.sum"
+          - ".github/dependabot.yml"
+
+security:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "SECURITY.md"
+          - "docs/security.md"
+          - "install.sh"
+          - "install.ps1"
+          - "internal/backup/crypto.go"
+          - "internal/updater/**"
+          - ".github/workflows/release.yml"
+
+backup:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/backup/**"
+          - "internal/cli/backup.go"
+          - "docs/backup.md"
+          - "docs/agents/**"
+
+updater:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/updater/**"
+          - "internal/cli/update.go"
+          - "docs/distribution.md"
+
+cli:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/cli/**"
+          - "internal/i18n/**"
+          - "cmd/**"
+
+agent:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/agent/**"
+          - "internal/acp/**"
+          - "internal/skills/**"
+          - "internal/app/**"
+          - "docs/agents/**"
+          - "docs/architecture.md"
+          - "docs/adr/**"
+
+tui:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/tui/**"
+          - "docs/keybindings.md"
+
+accessibility:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/tui/**"
+          - "docs/keybindings.md"
+
+community:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/CODEOWNERS"
+          - ".github/release.yml"
+          - ".github/labeler.yml"
+          - ".github/workflows/labeler.yml"
+          - ".github/workflows/triage.yml"
+          - ".github/ISSUE_TEMPLATE/**"
+          - "CODE_OF_CONDUCT.md"
+          - "CONTRIBUTING.md"
+          - "GOVERNANCE.md"
+          - "SUPPORT.md"
+          - "docs/good-first-issues.md"

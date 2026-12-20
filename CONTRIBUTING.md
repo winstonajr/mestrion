@@ -47,3 +47,5 @@ The current translation helpers live in `internal/i18n`. Add translations consis
 ## Pull requests
 
 Describe the user-visible change, note compatibility impact, link related issues, and include the exact checks you ran. Add tests for new behavior and update user documentation.
+
+Pull requests and issues are labeled automatically by changed area and Conventional Commit type; see [SUPPORT.md](SUPPORT.md), [GOVERNANCE.md](GOVERNANCE.md), and [docs/good-first-issues.md](docs/good-first-issues.md).

@@ -134,6 +134,10 @@ See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings
 
 **Security summary:** Mestrion writes archives locally with mode `0600`; authentication files are omitted unless `--include-auth` is requested. Mestrion does not upload archives or contact agent providers for backup/restore. Restore validates archive paths and symlink targets before writing. If you opt into context transfer during an agent switch, the exact previewed summary is sent to the newly selected agent provider and may contain sensitive details.
 
+## Community and support
+
+Use [GitHub Discussions](https://github.com/winstonajr/mestrion/discussions) for setup questions, usage help, and ideas, and open [issues](https://github.com/winstonajr/mestrion/issues/new/choose) for reproducible bugs and feature requests. See [SUPPORT.md](SUPPORT.md) for all support paths, [GOVERNANCE.md](GOVERNANCE.md) for project roles and decisions, and [SECURITY.md](SECURITY.md) to report a vulnerability privately. Start contributing with a [`good first issue`](https://github.com/winstonajr/mestrion/labels/good%20first%20issue).
+
 ## Development
 
 ```bash

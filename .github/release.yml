@@ -1,0 +1,31 @@
+# Configuration for GitHub's automatically generated release notes.
+# The release workflow publishes with `gh release create --generate-notes`,
+# which reads this file to group merged pull requests by label.
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+    - title: Bug Fixes
+      labels:
+        - bug
+    - title: Security
+      labels:
+        - security
+    - title: Documentation
+      labels:
+        - documentation
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: CI and Maintenance
+      labels:
+        - ci
+        - github_actions
+        - go
+    - title: Other Changes
+      labels:
+        - "*"
