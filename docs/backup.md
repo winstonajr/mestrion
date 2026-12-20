@@ -12,6 +12,7 @@ mestrion backup --recipient age1...
 msn rs old-machine.tar.gz
 mestrion restore old-machine.tar.gz.age
 mestrion restore --identity key.txt old-machine.tar.gz.age
+mestrion restore --agents claude,codex old-machine.tar.gz
 mestrion restore --dest /mnt/new-home --dry-run old-machine.tar.gz
 mestrion restore --dest /mnt/new-home --force old-machine.tar.gz
 mestrion backup --list old-machine.tar.gz
@@ -23,7 +24,7 @@ Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-
 
 `--encrypt` uses an age passphrase prompted twice without echo; `--recipient` encrypts to an age public recipient and implies encryption. Restore detects age archives and prompts for the passphrase, or accepts an age identity file with `--identity`. Protect the passphrase or identity separately from the archive. `--include-auth` emits a warning; encryption is strongly recommended when authentication data is included.
 
-Restore options: `--dest <dir>` selects the destination home, `--identity <file>` supplies an age identity, `--force` permits replacing existing paths, and `--dry-run` reports what would be restored without writing. `backup --list <file>` inspects the manifest and entries without extracting.
+Restore options: `--agents <list>` selects comma-separated agents (default `all`), `--dest <dir>` selects the destination home, `--identity <file>` supplies an age identity, `--force` permits replacing existing paths, and `--dry-run` reports what would be restored without writing. Shared skills are included with a selective restore. `backup --list <file>` inspects the manifest and entries without extracting.
 
 Interactive terminals show a live progress bar. Final output reports file counts and byte totals by agent, plus warnings or restore conflicts.
 

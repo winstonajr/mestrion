@@ -240,14 +240,15 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet(commandName()+" restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		dest     = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
-		force    = fs.Bool("force", false, i18n.T("overwrite files that already exist at the destination", "sobrescreve arquivos que já existem no destino"))
-		dryRun   = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
-		identity = fs.String("identity", "", i18n.T("age identity file for decrypting recipient-encrypted backups", "arquivo de identidade age para descriptografar backups com destinatário"))
+		dest       = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
+		force      = fs.Bool("force", false, i18n.T("overwrite files that already exist at the destination", "sobrescreve arquivos que já existem no destino"))
+		dryRun     = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
+		identity   = fs.String("identity", "", i18n.T("age identity file for decrypting recipient-encrypted backups", "arquivo de identidade age para descriptografar backups com destinatário"))
+		agentsFlag = fs.String("agents", "all", i18n.T("comma-separated agents to restore (default: all)", "agentes a restaurar, separados por vírgula (padrão: todos)"))
 	)
 	var usageErr error
 	fs.Usage = func() {
-		_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz[.age]>\n\nRestores configuration, skills and session history from a backup. Encrypted age backups prompt for a passphrase; use --identity for recipient-encrypted backups.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz[.age]>\n\nRestaura configurações, skills e históricos de sessão de um backup. Backups age criptografados pedem uma senha; use --identity para backups criptografados para destinatário.\n\nOpções:\n"))
+		_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz[.age]>\n\nRestores configuration, skills and session history from a backup. Use --agents to select profiles; shared skills are included with a selection. Encrypted age backups prompt for a passphrase; use --identity for recipient-encrypted backups.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz[.age]>\n\nRestaura configurações, skills e históricos de sessão de um backup. Use --agents para escolher perfis; skills compartilhadas são incluídas junto com a seleção. Backups age criptografados pedem uma senha; use --identity para backups criptografados para destinatário.\n\nOpções:\n"))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -262,9 +263,13 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	}
 	archive := fs.Arg(0)
 
+	profiles, includeShared, err := resolveRestoreSelection(*agentsFlag)
+	if err != nil {
+		return err
+	}
+
 	home := *dest
 	if home == "" {
-		var err error
 		home, err = os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
@@ -307,12 +312,14 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	}
 
 	res, err := backup.Restore(backup.RestoreOptions{
-		Archive:    archive,
-		Home:       home,
-		Force:      *force,
-		DryRun:     *dryRun,
-		Identities: identities,
-		Progress:   progress,
+		Archive:       archive,
+		Home:          home,
+		Agents:        profiles,
+		IncludeShared: includeShared,
+		Force:         *force,
+		DryRun:        *dryRun,
+		Identities:    identities,
+		Progress:      progress,
 	})
 	var conflictOutputErr error
 	if len(res.Conflicts) > 0 {
@@ -451,6 +458,43 @@ func resolveProfiles(csv string) ([]agent.Profile, error) {
 		return nil, errors.New(i18n.T("no agents selected", "nenhum agente selecionado"))
 	}
 	return out, nil
+}
+
+func resolveRestoreSelection(csv string) ([]agent.Profile, bool, error) {
+	parts := strings.Split(csv, ",")
+	if len(parts) == 1 && (strings.EqualFold(strings.TrimSpace(parts[0]), "all") || strings.EqualFold(strings.TrimSpace(parts[0]), "todos")) {
+		return nil, false, nil
+	}
+
+	var profiles []agent.Profile
+	seen := map[string]bool{}
+	for _, raw := range parts {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if strings.EqualFold(id, "all") || strings.EqualFold(id, "todos") {
+			return nil, false, errors.New(i18n.T(
+				"restore: 'all' cannot be combined with individual agents",
+				"restore: 'todos' não pode ser combinado com agentes individuais",
+			))
+		}
+		profile, ok := agent.Lookup(id)
+		if !ok {
+			return nil, false, fmt.Errorf(i18n.T(
+				"unknown agent %q (available: %s)",
+				"agente %q desconhecido (disponíveis: %s)",
+			), id, agent.Summary())
+		}
+		if !seen[profile.ID] {
+			seen[profile.ID] = true
+			profiles = append(profiles, profile)
+		}
+	}
+	if len(profiles) == 0 {
+		return nil, false, errors.New(i18n.T("no agents selected", "nenhum agente selecionado"))
+	}
+	return profiles, true, nil
 }
 
 func humanBytes(n int64) string {

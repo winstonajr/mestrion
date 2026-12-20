@@ -43,6 +43,8 @@ Run `mestrion doctor` to see which adapters are installed and what is missing. `
 
 Per-agent guides cover archived paths, authentication, and known limitations: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), and [GitHub Copilot](docs/agents/copilot.md). See [troubleshooting](docs/troubleshooting.md) for launch, restore, and update failures.
 
+Restore only selected agents with `mestrion restore --agents claude,codex <archive>`; shared skills are included automatically. Without `--agents`, restore continues to include everything in the archive.
+
 ![Automated backup and restore demo](docs/media/demo-backup.gif)
 
 ## What it does

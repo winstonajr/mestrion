@@ -17,17 +17,20 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/i18n"
 )
 
 // RestoreOptions configures a restore.
 type RestoreOptions struct {
-	Archive    string
-	Home       string
-	Force      bool
-	DryRun     bool
-	Identities []age.Identity
-	Progress   func(done, total int) error
+	Archive       string
+	Home          string
+	Agents        []agent.Profile
+	IncludeShared bool
+	Force         bool
+	DryRun        bool
+	Identities    []age.Identity
+	Progress      func(done, total int) error
 }
 
 // RestoreResult reports what a restore did (or would do).
@@ -43,6 +46,7 @@ type RestoreResult struct {
 type archiveEntry struct {
 	rel  string
 	typ  byte
+	size int64
 	link string
 }
 
@@ -120,6 +124,17 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 	if err != nil {
 		return RestoreResult{}, err
 	}
+	filtered := opts.Agents != nil || opts.IncludeShared
+	selectedEntries := make(map[string]bool)
+	if filtered {
+		manifest, entries, err = selectRestoreContent(manifest, entries, opts.Agents, opts.IncludeShared)
+		if err != nil {
+			return RestoreResult{}, err
+		}
+		for _, entry := range entries {
+			selectedEntries[entry.rel] = true
+		}
+	}
 	res = RestoreResult{Manifest: manifest}
 
 	var root *os.Root
@@ -175,9 +190,9 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		for _, e := range entries {
 			if e.typ == tar.TypeReg {
 				res.Files++
+				res.Bytes += e.size
 			}
 		}
-		res.Bytes = manifest.Bytes
 		return res, nil
 	}
 
@@ -229,6 +244,9 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		rel, err := cleanArchiveName(hdr.Name)
 		if err != nil {
 			return res, err
+		}
+		if filtered && !selectedEntries[rel] {
+			continue
 		}
 		if !filepath.IsLocal(filepath.FromSlash(rel)) {
 			return res, fmt.Errorf(i18n.T("restore: invalid path %q", "restore: caminho inválido %q"), hdr.Name)
@@ -368,12 +386,87 @@ func scanArchive(file string, identities []age.Identity) (manifest Manifest, ent
 			}
 			seen[rel] = true
 		}
-		entries = append(entries, archiveEntry{rel: rel, typ: hdr.Typeflag, link: hdr.Linkname})
+		entries = append(entries, archiveEntry{rel: rel, typ: hdr.Typeflag, size: hdr.Size, link: hdr.Linkname})
 	}
 	if !foundManifest {
 		return Manifest{}, nil, errors.New(i18n.T("restore: file is not a mestrion backup (missing manifest)", "restore: arquivo não é um backup do mestrion (manifesto ausente)"))
 	}
 	return manifest, entries, nil
+}
+
+func selectRestoreContent(manifest Manifest, entries []archiveEntry, profiles []agent.Profile, includeShared bool) (Manifest, []archiveEntry, error) {
+	if len(profiles) == 0 && !includeShared {
+		return Manifest{}, nil, errors.New(i18n.T("restore: no agents selected", "restore: nenhum agente selecionado"))
+	}
+
+	selectedIDs := make(map[string]bool, len(profiles)+1)
+	for _, profile := range profiles {
+		found := false
+		for _, archived := range manifest.Agents {
+			if archived.ID == profile.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Manifest{}, nil, fmt.Errorf(i18n.T(
+				"restore: agent %q is not present in the archive",
+				"restore: agente %q não está presente no arquivo",
+			), profile.ID)
+		}
+		selectedIDs[profile.ID] = true
+	}
+	if includeShared {
+		selectedIDs["shared"] = true
+	}
+
+	selectedManifest := manifest
+	selectedManifest.Agents = nil
+	selectedManifest.Files = 0
+	selectedManifest.Bytes = 0
+	for _, archived := range manifest.Agents {
+		if selectedIDs[archived.ID] {
+			selectedManifest.Agents = append(selectedManifest.Agents, archived)
+			selectedManifest.Files += archived.Files
+			selectedManifest.Bytes += archived.Bytes
+		}
+	}
+
+	selectedEntries := make([]archiveEntry, 0, len(entries))
+	for _, entry := range entries {
+		if restoreEntrySelected(entry.rel, profiles, includeShared) {
+			selectedEntries = append(selectedEntries, entry)
+		}
+	}
+	return selectedManifest, selectedEntries, nil
+}
+
+func restoreEntrySelected(rel string, profiles []agent.Profile, includeShared bool) bool {
+	for _, profile := range profiles {
+		for _, entry := range profile.BackupEntries {
+			if restorePathWithin(rel, entry.Path) {
+				return true
+			}
+		}
+		for _, authPath := range profile.AuthPaths {
+			if restorePathWithin(rel, authPath) {
+				return true
+			}
+		}
+	}
+	if includeShared {
+		for _, entry := range agent.SharedBackupEntries {
+			if restorePathWithin(rel, entry.Path) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func restorePathWithin(rel, root string) bool {
+	root = cleanHomeRel(root)
+	return root != "" && (rel == root || strings.HasPrefix(rel, root+"/"))
 }
 
 func openTar(file string, identities []age.Identity) (*os.File, *gzip.Reader, *tar.Reader, func() error, error) {

@@ -75,6 +75,14 @@ func readTar(t *testing.T, archive string) (Manifest, map[string]string) {
 	return m, files
 }
 
+func manifestAgentIDs(manifest Manifest) []string {
+	ids := make([]string, 0, len(manifest.Agents))
+	for _, entry := range manifest.Agents {
+		ids = append(ids, entry.ID)
+	}
+	return ids
+}
+
 func buildFakeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -336,6 +344,95 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	}
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest, Force: true}); err != nil {
 		t.Errorf("force restore: %v", err)
+	}
+}
+
+func TestRestoreSelectedAgentsIncludesSharedAndPreservesUnselectedState(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), "claude settings")
+	writeFile(t, filepath.Join(home, ".codex/config.toml"), "codex config")
+	writeFile(t, filepath.Join(home, ".agents/skills/shared/SKILL.md"), "shared skill")
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if _, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude(), agent.Codex()},
+		IncludeShared: true, Output: archive,
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".codex/config.toml"), "existing codex config")
+	options := RestoreOptions{
+		Archive: archive, Home: dest, Agents: []agent.Profile{agent.Claude()},
+		IncludeShared: true,
+	}
+	dry, err := Restore(RestoreOptions{
+		Archive: options.Archive, Home: options.Home, Agents: options.Agents,
+		IncludeShared: options.IncludeShared, DryRun: true,
+	})
+	if err != nil {
+		t.Fatalf("selective dry run: %v", err)
+	}
+	if dry.Files != 2 || dry.Bytes != int64(len("claude settings")+len("shared skill")) {
+		t.Fatalf("selective dry-run totals = %d files, %d bytes", dry.Files, dry.Bytes)
+	}
+	if got := manifestAgentIDs(dry.Manifest); strings.Join(got, ",") != "claude,shared" {
+		t.Fatalf("selective dry-run agents = %v", got)
+	}
+
+	result, err := Restore(options)
+	if err != nil {
+		t.Fatalf("selective restore: %v", err)
+	}
+	if result.Files != 2 || result.Bytes != int64(len("claude settings")+len("shared skill")) {
+		t.Fatalf("selective restore totals = %d files, %d bytes", result.Files, result.Bytes)
+	}
+	for _, rel := range []string{
+		".claude/settings.json",
+		".agents/skills/shared/SKILL.md",
+	} {
+		if _, err := os.Stat(filepath.Join(dest, rel)); err != nil {
+			t.Errorf("selected file %s was not restored: %v", rel, err)
+		}
+	}
+	codex, err := os.ReadFile(filepath.Join(dest, ".codex/config.toml"))
+	if err != nil || string(codex) != "existing codex config" {
+		t.Fatalf("unselected file changed: %q, %v", codex, err)
+	}
+
+	if _, err := Restore(options); err == nil {
+		t.Fatal("selective restore should report conflicts for selected existing files")
+	}
+	options.Force = true
+	if _, err := Restore(options); err != nil {
+		t.Fatalf("selective force restore: %v", err)
+	}
+	codex, err = os.ReadFile(filepath.Join(dest, ".codex/config.toml"))
+	if err != nil || string(codex) != "existing codex config" {
+		t.Fatalf("force restore changed unselected file: %q, %v", codex, err)
+	}
+}
+
+func TestRestoreRejectsSelectedAgentMissingFromArchive(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), "claude settings")
+	archive := filepath.Join(t.TempDir(), "claude.tar.gz")
+	if _, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, IncludeShared: true, Output: archive,
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	dest := t.TempDir()
+	_, err := Restore(RestoreOptions{
+		Archive: archive, Home: dest, Agents: []agent.Profile{agent.Codex()},
+		IncludeShared: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "codex") {
+		t.Fatalf("restore missing agent error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".claude/settings.json")); !os.IsNotExist(err) {
+		t.Fatalf("restore wrote data before rejecting the missing agent: %v", err)
 	}
 }
 
