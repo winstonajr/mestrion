@@ -48,7 +48,7 @@ func newAgentPicker() agentPicker {
 
 func (m *Model) openAgentPicker(afterSwitch bool) {
 	p := &m.agents
-	p.profiles = agent.All()
+	p.profiles = agent.AllWith(m.opts.CustomProfiles)
 	p.cursor = 0
 	p.matches = nil
 	p.filter.SetValue("")

@@ -43,6 +43,8 @@ Execute `mestrion doctor` para ver quais adaptadores estão instalados e o que f
 
 Guias por agente explicam caminhos arquivados, autenticação e limitações conhecidas: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md) e [GitHub Copilot](docs/agents/copilot.md). Consulte [solução de problemas](docs/troubleshooting.md) para falhas de inicialização, restauração e atualização.
 
+Para adicionar outro agente compatível com ACP, defina um perfil em `~/.config/mestrion/agents.yaml`. Consulte o [guia de agentes personalizados](docs/custom-agents.pt-BR.md).
+
 ![Demo automática de backup e restauração](docs/media/demo-backup.gif)
 
 ## O que o Mestrion faz

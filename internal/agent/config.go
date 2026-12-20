@@ -126,20 +126,26 @@ func closeAgentConfig(file *os.File) error {
 
 // Resolve selects an agent in CLI, environment, saved, then installed order.
 func Resolve(explicit, envAgent, lastUsed string) (Profile, error) {
+	return ResolveWith(explicit, envAgent, lastUsed, nil)
+}
+
+// ResolveWith includes configured custom profiles while preserving the
+// built-in default order when no explicit or saved custom profile is selected.
+func ResolveWith(explicit, envAgent, lastUsed string, custom []Profile) (Profile, error) {
 	for _, id := range []string{explicit, envAgent} {
 		if strings.TrimSpace(id) == "" {
 			continue
 		}
-		profile, ok := Lookup(id)
+		profile, ok := LookupWith(id, custom)
 		if !ok {
-			return Profile{}, fmt.Errorf(i18n.T("unknown agent %q (available: %s)", "agente %q desconhecido (disponíveis: %s)"), id, Summary())
+			return Profile{}, fmt.Errorf(i18n.T("unknown agent %q (available: %s)", "agente %q desconhecido (disponíveis: %s)"), id, SummaryWith(custom))
 		}
 		return profile, nil
 	}
 	if lastUsed != "" {
-		profile, ok := Lookup(lastUsed)
+		profile, ok := LookupWith(lastUsed, custom)
 		if !ok {
-			return Profile{}, fmt.Errorf(i18n.T("saved agent %q is unknown; remove last_agent from config.json", "agente salvo %q é desconhecido; remova last_agent do config.json"), lastUsed)
+			return Profile{}, fmt.Errorf(i18n.T("saved agent %q is unknown; remove last_agent from config.json or define it in agents.yaml", "agente salvo %q é desconhecido; remova last_agent de config.json ou defina-o em agents.yaml"), lastUsed)
 		}
 		if profile.Installed() {
 			return profile, nil

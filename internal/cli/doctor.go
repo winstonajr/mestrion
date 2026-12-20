@@ -101,7 +101,14 @@ func runDoctorCommand(ctx context.Context, name string, args []string, stdin io.
 	if err != nil {
 		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
-	report, err := diagnose(home)
+	var customProfiles []agent.Profile
+	if name == "doctor" {
+		customProfiles, err = agent.LoadCustomProfiles(home)
+		if err != nil {
+			return err
+		}
+	}
+	report, err := diagnose(home, customProfiles)
 	if err != nil {
 		return err
 	}
@@ -116,10 +123,10 @@ func runDoctorCommand(ctx context.Context, name string, args []string, stdin io.
 	if !fix {
 		return nil
 	}
-	return fixMissingAdapters(ctx, report, yes, stdin, stderr)
+	return fixMissingAdapters(ctx, report, customProfiles, yes, stdin, stderr)
 }
 
-func fixMissingAdapters(ctx context.Context, report doctorReport, assumeYes bool, stdin io.Reader, stderr io.Writer) error {
+func fixMissingAdapters(ctx context.Context, report doctorReport, customProfiles []agent.Profile, assumeYes bool, stdin io.Reader, stderr io.Writer) error {
 	reader := bufio.NewReader(stdin)
 	var failures []error
 	installed := 0
@@ -127,8 +134,14 @@ func fixMissingAdapters(ctx context.Context, report doctorReport, assumeYes bool
 		if item.Installed {
 			continue
 		}
-		profile, ok := agent.Lookup(item.ID)
+		profile, ok := agent.LookupWith(item.ID, customProfiles)
 		if !ok {
+			continue
+		}
+		if profile.Custom {
+			if _, err := fmt.Fprint(stderr, i18n.F("%s is a custom profile using %q; install that command manually if needed.\n", "%s é um perfil personalizado que usa %q; instale esse comando manualmente se necessário.\n", profile.Name, profile.Bin)); err != nil {
+				return fmt.Errorf(i18n.T("write custom profile guidance: %w", "gravar orientação do perfil personalizado: %w"), err)
+			}
 			continue
 		}
 		if item.InstallCommand == "" {
@@ -189,7 +202,7 @@ func confirmAdapterInstall(reader *bufio.Reader, out io.Writer, name, command st
 	return answer == "y" || answer == "yes" || answer == "s" || answer == "sim", nil
 }
 
-func diagnose(home string) (report doctorReport, retErr error) {
+func diagnose(home string, customProfiles []agent.Profile) (report doctorReport, retErr error) {
 	_, sqliteErr := exec.LookPath("sqlite3")
 	report.SQLite3 = sqliteErr == nil
 
@@ -203,7 +216,7 @@ func diagnose(home string) (report doctorReport, retErr error) {
 		}
 	}()
 
-	for _, profile := range agent.All() {
+	for _, profile := range agent.AllWith(customProfiles) {
 		installed := profile.Installed()
 		item := doctorAgent{
 			ID:        profile.ID,

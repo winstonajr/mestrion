@@ -62,7 +62,7 @@ func (m *Model) runLocalCommand(raw string) (tea.Cmd, bool) {
 			m.input.Reset()
 			m.sugg = nil
 			m.layout()
-			profile, found := agent.Lookup(fields[1])
+			profile, found := agent.LookupWith(fields[1], m.opts.CustomProfiles)
 			if !found {
 				m.flash(trf("Unknown agent code or ID: %s", "Código ou ID de agente desconhecido: %s", fields[1]))
 				return nil, true

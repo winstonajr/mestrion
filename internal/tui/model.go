@@ -39,6 +39,7 @@ type Options struct {
 	Theme           string
 	SkipPermissions bool
 	Dark            bool
+	CustomProfiles  []agent.Profile
 	StartAgent      func(context.Context, agent.Profile) (*acp.Client, error)
 	SaveAgent       func(string) error
 	SaveTheme       func(string) error

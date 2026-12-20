@@ -65,7 +65,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		skipPerms   = fs.Bool("dangerously-skip-permissions", false, i18n.T("auto-approve all permission requests", "aprova todas as permissões automaticamente"))
 		showVersion = fs.Bool("version", false, i18n.T("print the version and exit", "mostra a versão e sai"))
 	)
-	fs.StringVar(&agentID, "agent", "", i18n.T("ACP agent (most→least used): ", "agente ACP (mais usado→menos usado): ")+agent.Summary())
+	fs.StringVar(&agentID, "agent", "", i18n.T("ACP agent (custom profiles in ~/.config/mestrion/agents.yaml): ", "agente ACP (perfis personalizados em ~/.config/mestrion/agents.yaml): ")+agent.Summary())
 	fs.StringVar(&agentID, "a", "", i18n.T("alias for --agent", "atalho para --agent"))
 	fs.StringVar(&model, "model", "", i18n.T("model ID (agent-specific)", "ID do modelo (específico do agente)"))
 	fs.StringVar(&model, "m", "", i18n.T("alias for --model", "atalho para --model"))
@@ -97,6 +97,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf(i18n.T("home directory: %w", "diretório home: %w"), err)
 	}
+	customProfiles, err := agent.LoadCustomProfiles(home)
+	if err != nil {
+		return err
+	}
 	lastUsed := ""
 	if strings.TrimSpace(agentID) == "" && strings.TrimSpace(os.Getenv("MESTRION_AGENT")) == "" {
 		lastUsed, err = agent.LoadLastUsed(home)
@@ -104,7 +108,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	profile, err := agent.Resolve(agentID, os.Getenv("MESTRION_AGENT"), lastUsed)
+	profile, err := agent.ResolveWith(agentID, os.Getenv("MESTRION_AGENT"), lastUsed, customProfiles)
 	if err != nil {
 		return err
 	}
@@ -121,6 +125,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Cwd:             cwd,
 		Home:            home,
 		Profile:         profile,
+		CustomProfiles:  customProfiles,
 		Bin:             *bin,
 		SkipPermissions: *skipPerms,
 		ListSkills:      *listSkills,

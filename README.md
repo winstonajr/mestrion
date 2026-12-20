@@ -43,6 +43,8 @@ Run `mestrion doctor` to see which adapters are installed and what is missing. `
 
 Per-agent guides cover archived paths, authentication, and known limitations: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), and [GitHub Copilot](docs/agents/copilot.md). See [troubleshooting](docs/troubleshooting.md) for launch, restore, and update failures.
 
+To add another ACP-compatible agent, define a custom profile in `~/.config/mestrion/agents.yaml`. See the [custom agent guide](docs/custom-agents.md).
+
 ![Automated backup and restore demo](docs/media/demo-backup.gif)
 
 ## What it does
