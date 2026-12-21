@@ -26,6 +26,10 @@ Excluded from `~/.claude`: `backups`, `debug`, `downloads`, `ide`, `session-env`
 
 Authentication file: `~/.claude/.credentials.json` is excluded unless `--include-auth` is passed. macOS Keychain credentials are not archived.
 
+## Session inspection
+
+`mestrion sessions list`, `search`, and `export` read `~/.claude/projects/**/*.jsonl` (or the same entries inside a backup archive) without modifying them. Thinking blocks, tool calls/results, and meta entries are omitted; see [sessions](../sessions.md#per-agent-support-and-limitations).
+
 ## Known limitations
 
 - Authentication is not verified by `doctor`; only credential files and the adapter binary are checked.
