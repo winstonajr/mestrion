@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 
@@ -1373,5 +1374,249 @@ func TestRestoreForceCleansOverwriteBackups(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dest, ".claude", "settings.json"))
 	if err != nil || string(got) != "new" {
 		t.Fatalf("restored file = %q, %v", got, err)
+	}
+}
+
+func TestRestoreMergeKeepExisting(t *testing.T) {
+	source := t.TempDir()
+	writeFile(t, filepath.Join(source, ".claude/settings.json"), "archive settings")
+	writeFile(t, filepath.Join(source, ".claude/projects/demo/session.jsonl"), "archive session")
+	archive := filepath.Join(t.TempDir(), "merge-keep.tar.gz")
+	if _, err := Create(Options{Home: source, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "existing settings")
+	dry, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergeKeepExisting, DryRun: true})
+	if err != nil {
+		t.Fatalf("dry-run keep-existing: %v", err)
+	}
+	if len(dry.Kept) != 1 || dry.Kept[0] != ".claude/settings.json" || len(dry.Replaced) != 0 {
+		t.Fatalf("dry-run merge result = kept %v replaced %v", dry.Kept, dry.Replaced)
+	}
+	if dry.Files != 1 || dry.Bytes != int64(len("archive session")) {
+		t.Fatalf("dry-run files/bytes = %d/%d, want missing session only", dry.Files, dry.Bytes)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".claude/projects/demo/session.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry-run wrote missing file: %v", err)
+	}
+
+	res, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergeKeepExisting})
+	if err != nil {
+		t.Fatalf("keep-existing restore: %v", err)
+	}
+	if len(res.Kept) != 1 || res.Kept[0] != ".claude/settings.json" || len(res.Replaced) != 0 {
+		t.Fatalf("merge result = kept %v replaced %v", res.Kept, res.Replaced)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != "existing settings" {
+		t.Fatalf("kept settings = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(dest, ".claude/projects/demo/session.jsonl"))
+	if err != nil || string(got) != "archive session" {
+		t.Fatalf("restored missing session = %q, %v", got, err)
+	}
+}
+
+func TestRestoreMergeKeepNewer(t *testing.T) {
+	source := t.TempDir()
+	old := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	now := time.Now().Truncate(time.Second)
+	keepSource := filepath.Join(source, ".claude/settings.json")
+	replaceSource := filepath.Join(source, ".claude/other.json")
+	writeFile(t, keepSource, "archive old")
+	writeFile(t, replaceSource, "archive new")
+	if err := os.Chtimes(keepSource, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replaceSource, now, now); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "merge-newer.tar.gz")
+	if _, err := Create(Options{Home: source, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := t.TempDir()
+	keepDest := filepath.Join(dest, ".claude/settings.json")
+	replaceDest := filepath.Join(dest, ".claude/other.json")
+	writeFile(t, keepDest, "existing newer")
+	writeFile(t, replaceDest, "existing older")
+	newerThanArchive := time.Now().Truncate(time.Second)
+	if err := os.Chtimes(keepDest, newerThanArchive, newerThanArchive); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(replaceDest, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	dry, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergeKeepNewer, DryRun: true})
+	if err != nil {
+		t.Fatalf("dry-run keep-newer: %v", err)
+	}
+	if len(dry.Kept) != 1 || dry.Kept[0] != ".claude/settings.json" ||
+		len(dry.Replaced) != 1 || dry.Replaced[0] != ".claude/other.json" {
+		t.Fatalf("dry-run keep-newer = kept %v replaced %v", dry.Kept, dry.Replaced)
+	}
+	if dry.Files != 1 || dry.Bytes != int64(len("archive new")) {
+		t.Fatalf("dry-run counts = %d files, %d bytes", dry.Files, dry.Bytes)
+	}
+
+	res, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergeKeepNewer})
+	if err != nil {
+		t.Fatalf("keep-newer restore: %v", err)
+	}
+	if len(res.Kept) != 1 || res.Kept[0] != ".claude/settings.json" ||
+		len(res.Replaced) != 1 || res.Replaced[0] != ".claude/other.json" {
+		t.Fatalf("keep-newer result = kept %v replaced %v", res.Kept, res.Replaced)
+	}
+	got, err := os.ReadFile(keepDest)
+	if err != nil || string(got) != "existing newer" {
+		t.Fatalf("newer existing file = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(replaceDest)
+	if err != nil || string(got) != "archive new" {
+		t.Fatalf("replaced older file = %q, %v", got, err)
+	}
+}
+
+func TestRestoreBackupExistingPreservesFilesAndSymlinks(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	source := t.TempDir()
+	writeFile(t, filepath.Join(source, ".claude/settings.json"), "archive settings")
+	if err := os.Symlink("settings.json", filepath.Join(source, ".claude/link")); err != nil {
+		t.Skipf("symlink creation is unavailable: %v", err)
+	}
+	archive := filepath.Join(t.TempDir(), "merge-backup.tar.gz")
+	if _, err := Create(Options{Home: source, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "original settings")
+	if err := os.Symlink("old-target", filepath.Join(dest, ".claude/link")); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergePreferArchive, BackupExisting: true, DryRun: true})
+	if err != nil {
+		t.Fatalf("dry-run prefer-archive: %v", err)
+	}
+	if len(dry.Replaced) != 2 || len(dry.BackedUp) != 2 || dry.BackupDir != "" {
+		t.Fatalf("dry-run backup result = replaced %v backed up %v dir %q", dry.Replaced, dry.BackedUp, dry.BackupDir)
+	}
+
+	res, err := Restore(RestoreOptions{Archive: archive, Home: dest, Merge: MergePreferArchive, BackupExisting: true})
+	if err != nil {
+		t.Fatalf("prefer-archive with backup: %v", err)
+	}
+	if len(res.Replaced) != 2 || len(res.BackedUp) != 2 || res.BackupDir == "" {
+		t.Fatalf("backup result = replaced %v backed up %v dir %q", res.Replaced, res.BackedUp, res.BackupDir)
+	}
+	if !strings.HasPrefix(res.BackupDir, dest+string(os.PathSeparator)) {
+		t.Fatalf("backup dir %q is not inside destination %q", res.BackupDir, dest)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != "archive settings" {
+		t.Fatalf("restored settings = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(res.BackupDir, ".claude/settings.json"))
+	if err != nil || string(got) != "original settings" {
+		t.Fatalf("backed up settings = %q, %v", got, err)
+	}
+	link, err := os.Readlink(filepath.Join(dest, ".claude/link"))
+	if err != nil || link != "settings.json" {
+		t.Fatalf("restored symlink = %q, %v", link, err)
+	}
+	backupLink, err := os.Readlink(filepath.Join(res.BackupDir, ".claude/link"))
+	if err != nil || backupLink != "old-target" {
+		t.Fatalf("backed up symlink = %q, %v", backupLink, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dest, ".claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".mestrion-restore-") {
+			t.Fatalf("restore left temporary backup %q", entry.Name())
+		}
+	}
+}
+
+func TestRestoreBackupExistingRollsBackOnFailure(t *testing.T) {
+	source := t.TempDir()
+	writeFile(t, filepath.Join(source, ".claude/settings.json"), "archive settings")
+	writeFile(t, filepath.Join(source, ".claude/projects/demo/session.jsonl"), "archive session")
+	archive := filepath.Join(t.TempDir(), "merge-rollback.tar.gz")
+	if _, err := Create(Options{Home: source, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "original settings")
+	writeFile(t, filepath.Join(dest, ".claude/projects/demo/session.jsonl"), "original session")
+	progressErr := errors.New("stop mid restore")
+	_, err := Restore(RestoreOptions{
+		Archive: archive, Home: dest, Merge: MergePreferArchive, BackupExisting: true,
+		Progress: func(done, total int) error {
+			if done == total {
+				return progressErr
+			}
+			return nil
+		},
+	})
+	if !errors.Is(err, progressErr) {
+		t.Fatalf("restore error = %v, want progress error", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != "original settings" {
+		t.Fatalf("settings after rollback = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(dest, ".claude/projects/demo/session.jsonl"))
+	if err != nil || string(got) != "original session" {
+		t.Fatalf("session after rollback = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".mestrion")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rollback left backup directory: %v", err)
+	}
+}
+
+func TestRestoreMergeEncryptedArchive(t *testing.T) {
+	source := t.TempDir()
+	writeFile(t, filepath.Join(source, ".claude/settings.json"), "encrypted archive")
+	recipient, err := age.NewScryptRecipient("correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipient.SetWorkFactor(10)
+	identity, err := age.NewScryptIdentity("correct horse battery staple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "merge.tar.gz.age")
+	if _, err := Create(Options{
+		Home: source, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+		Recipients: []age.Recipient{recipient},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "existing")
+	res, err := Restore(RestoreOptions{
+		Archive: archive, Home: dest, Merge: MergePreferArchive,
+		BackupExisting: true, Identities: []age.Identity{identity},
+	})
+	if err != nil {
+		t.Fatalf("encrypted merge restore: %v", err)
+	}
+	if len(res.Replaced) != 1 || len(res.BackedUp) != 1 || res.BackupDir == "" {
+		t.Fatalf("encrypted merge result = %+v", res)
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/settings.json"))
+	if err != nil || string(got) != "encrypted archive" {
+		t.Fatalf("restored encrypted settings = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(res.BackupDir, ".claude/settings.json"))
+	if err != nil || string(got) != "existing" {
+		t.Fatalf("backed up encrypted settings = %q, %v", got, err)
 	}
 }

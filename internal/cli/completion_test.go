@@ -44,7 +44,7 @@ func TestCompletionScriptsIncludeContextAwareOptionsAndFiles(t *testing.T) {
 		"fish":       "__fish_seen_subcommand_from restore rs",
 		"powershell": "Get-ChildItem",
 	}
-	flags := []string{"--agents", "--include-auth", "--encrypt", "--recipient", "--force", "--list", "-o", "--dest", "--identity", "--dry-run", "--remote-bin", "--yes"}
+	flags := []string{"--agents", "--include-auth", "--encrypt", "--recipient", "--force", "--merge", "--backup-existing", "--list", "-o", "--dest", "--identity", "--dry-run", "--remote-bin", "--yes"}
 	for shell, marker := range fileMarkers {
 		t.Run(shell, func(t *testing.T) {
 			var out bytes.Buffer

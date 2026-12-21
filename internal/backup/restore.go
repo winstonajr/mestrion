@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"filippo.io/age"
 
@@ -23,16 +24,25 @@ import (
 	"github.com/winstonajr/mestrion/internal/i18n"
 )
 
+// Restore merge strategies for existing destination paths.
+const (
+	MergeKeepExisting  = "keep-existing"
+	MergeKeepNewer     = "keep-newer"
+	MergePreferArchive = "prefer-archive"
+)
+
 // RestoreOptions configures a restore.
 type RestoreOptions struct {
-	Archive       string
-	Home          string
-	Agents        []agent.Profile
-	IncludeShared bool
-	Force         bool
-	DryRun        bool
-	Identities    []age.Identity
-	Progress      func(done, total int) error
+	Archive        string
+	Home           string
+	Agents         []agent.Profile
+	IncludeShared  bool
+	Force          bool
+	DryRun         bool
+	Merge          string
+	BackupExisting bool
+	Identities     []age.Identity
+	Progress       func(done, total int) error
 }
 
 // RestoreResult reports what a restore did (or would do).
@@ -43,13 +53,18 @@ type RestoreResult struct {
 	Dirs      int
 	Bytes     int64
 	Conflicts []string
+	Kept      []string
+	Replaced  []string
+	BackedUp  []string
+	BackupDir string
 }
 
 type archiveEntry struct {
-	rel  string
-	typ  byte
-	size int64
-	link string
+	rel     string
+	typ     byte
+	size    int64
+	link    string
+	modTime time.Time
 }
 
 // ArchiveEntry describes one payload entry without extracting it.
@@ -175,6 +190,14 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 	if opts.Archive == "" {
 		return RestoreResult{}, errors.New(i18n.T("restore: backup file not provided", "restore: arquivo de backup não informado"))
 	}
+	switch opts.Merge {
+	case "", MergeKeepExisting, MergeKeepNewer, MergePreferArchive:
+	default:
+		return RestoreResult{}, fmt.Errorf(i18n.T("restore: unknown merge strategy %q (choose keep-existing, keep-newer or prefer-archive)", "restore: estratégia de mesclagem desconhecida %q (escolha keep-existing, keep-newer ou prefer-archive)"), opts.Merge)
+	}
+	if opts.Merge != "" && opts.Force {
+		return RestoreResult{}, errors.New(i18n.T("restore: --merge and --force cannot be combined", "restore: --merge e --force não podem ser combinados"))
+	}
 	home, err := filepath.Abs(opts.Home)
 	if err != nil {
 		return RestoreResult{}, fmt.Errorf(i18n.T("restore: destination: %w", "restore: destino: %w"), err)
@@ -212,7 +235,18 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		}
 	}()
 
-	for _, e := range entries {
+	type restoreAction int
+	const (
+		actionRestore restoreAction = iota
+		actionKeep
+		actionReplace
+	)
+	type restorePlan struct {
+		action restoreAction
+	}
+	plans := make([]restorePlan, len(entries))
+	existing := make([]fs.FileInfo, len(entries))
+	for i, e := range entries {
 		if err := validateRestoreParents(root, e.rel); err != nil {
 			return res, err
 		}
@@ -226,33 +260,66 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		if err != nil {
 			return res, fmt.Errorf(i18n.T("restore: check %s: %w", "restore: verificar %s: %w"), e.rel, err)
 		}
-		if e.typ == tar.TypeDir {
-			if !fi.IsDir() {
-				res.Conflicts = append(res.Conflicts, e.rel)
-			}
+		if e.typ == tar.TypeDir && fi.IsDir() {
 			continue
 		}
+		existing[i] = fi
 		res.Conflicts = append(res.Conflicts, e.rel)
 	}
-	if len(res.Conflicts) > 0 && !opts.Force {
+	if len(res.Conflicts) > 0 && opts.Merge == "" && !opts.Force {
 		return res, fmt.Errorf(i18n.T("restore: %d path(s) already exist in %s (use --force to overwrite)", "restore: %d caminho(s) já existem em %s (use --force para sobrescrever)"), len(res.Conflicts), home)
 	}
 
-	for _, e := range entries {
+	for i, e := range entries {
+		if existing[i] == nil {
+			continue
+		}
+		if existing[i].IsDir() {
+			if opts.Merge == MergeKeepExisting || opts.Merge == MergeKeepNewer {
+				plans[i].action = actionKeep
+				res.Kept = append(res.Kept, e.rel)
+				continue
+			}
+			return res, fmt.Errorf(i18n.T("restore: %q is an existing directory and cannot be replaced by an archived file or symlink", "restore: %q é um diretório existente e não pode ser substituído por um arquivo ou symlink do backup"), e.rel)
+		}
+		replace := false
+		switch opts.Merge {
+		case "":
+			replace = opts.Force
+		case MergeKeepExisting:
+			replace = false
+		case MergePreferArchive:
+			replace = true
+		case MergeKeepNewer:
+			replace = e.modTime.After(existing[i].ModTime())
+		}
+		if !replace {
+			plans[i].action = actionKeep
+			res.Kept = append(res.Kept, e.rel)
+			continue
+		}
+		plans[i].action = actionReplace
+		res.Replaced = append(res.Replaced, e.rel)
+		if opts.BackupExisting {
+			res.BackedUp = append(res.BackedUp, e.rel)
+		}
+	}
+
+	for i, e := range entries {
+		if plans[i].action == actionKeep {
+			continue
+		}
 		switch e.typ {
 		case tar.TypeDir:
 			res.Dirs++
 		case tar.TypeSymlink:
 			res.Symlinks++
+		case tar.TypeReg:
+			res.Files++
+			res.Bytes += e.size
 		}
 	}
 	if opts.DryRun {
-		for _, e := range entries {
-			if e.typ == tar.TypeReg {
-				res.Files++
-				res.Bytes += e.size
-			}
-		}
 		return res, nil
 	}
 
@@ -292,6 +359,7 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 	}()
 
 	progressDone := 0
+	entryIndex := -1
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -310,6 +378,17 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		if filtered && !selectedEntries[rel] {
 			continue
 		}
+		entryIndex++
+		plan := plans[entryIndex]
+		if plan.action == actionKeep {
+			progressDone++
+			if opts.Progress != nil {
+				if err := opts.Progress(progressDone, len(entries)); err != nil {
+					return res, fmt.Errorf(i18n.T("restore: progress: %w", "restore: progresso: %w"), err)
+				}
+			}
+			continue
+		}
 		if !filepath.IsLocal(filepath.FromSlash(rel)) {
 			return res, fmt.Errorf(i18n.T("restore: invalid path %q", "restore: caminho inválido %q"), hdr.Name)
 		}
@@ -320,13 +399,19 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		if err := validateRestoreParents(root, rel); err != nil {
 			return res, err
 		}
-		if err := journal.prepare(rel, hdr.Typeflag, opts.Force); err != nil {
-			return res, err
+		replace := plan.action == actionReplace
+		if replace {
+			if err := journal.prepare(rel, opts.BackupExisting); err != nil {
+				return res, err
+			}
+			if opts.BackupExisting && res.BackupDir == "" && journal.backupRoot != "" {
+				res.BackupDir = filepath.Join(home, filepath.FromSlash(journal.backupRoot))
+			}
 		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := restoreDir(root, rel, hdr, opts.Force, journal); err != nil {
+			if err := restoreDir(root, rel, hdr, replace, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: directory %s: %w", "restore: diretório %s: %w"), rel, err)
 			}
 		case tar.TypeSymlink:
@@ -336,16 +421,14 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 			if err := validateSymlinkTarget(root, rel, hdr.Linkname); err != nil {
 				return res, err
 			}
-			if err := restoreSymlink(root, rel, hdr.Linkname, opts.Force, journal); err != nil {
+			if err := restoreSymlink(root, rel, hdr.Linkname, replace, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: symlink %s: %w", "restore: symlink %s: %w"), rel, err)
 			}
 			restoredSymlinks = append(restoredSymlinks, archiveEntry{rel: rel, typ: hdr.Typeflag, link: hdr.Linkname})
 		case tar.TypeReg:
-			if err := restoreFile(root, rel, hdr, tr, opts.Force, journal); err != nil {
+			if err := restoreFile(root, rel, hdr, tr, replace, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: file %s: %w", "restore: arquivo %s: %w"), rel, err)
 			}
-			res.Files++
-			res.Bytes += hdr.Size
 		default:
 			return res, fmt.Errorf(i18n.T("restore: unsupported entry type in %q", "restore: tipo de entrada não suportado em %q"), hdr.Name)
 		}
@@ -371,32 +454,38 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 }
 
 type restoreBackup struct {
-	path   string
-	backup string
+	path     string
+	backup   string
+	preserve bool
 }
 
 type restoreJournal struct {
-	root    *os.Root
-	created []string
-	backups []restoreBackup
+	root       *os.Root
+	created    []string
+	backups    []restoreBackup
+	backupRoot string
+	backupDirs []string
 }
 
-func (j *restoreJournal) prepare(rel string, typ byte, force bool) error {
-	if j == nil || j.root == nil || !force {
+func (j *restoreJournal) prepare(rel string, preserve bool) error {
+	if j == nil || j.root == nil {
 		return nil
 	}
 	dst := filepath.FromSlash(rel)
-	info, err := j.root.Lstat(dst)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf(i18n.T("restore: check %s: %w", "restore: verificar %s: %w"), rel, err)
-	}
-	if info.IsDir() {
-		return nil
-	}
-	if typ == tar.TypeDir && info.IsDir() {
+	if preserve {
+		if err := j.ensureBackupRoot(); err != nil {
+			return err
+		}
+		backup := filepath.Join(filepath.FromSlash(j.backupRoot), dst)
+		if parent := path.Dir(path.Join(j.backupRoot, rel)); parent != "." && parent != j.backupRoot {
+			if err := mkdirAllTrackedInto(j.root, parent, 0o700, &j.backupDirs); err != nil {
+				return fmt.Errorf(i18n.T("restore: create backup directory for %s: %w", "restore: criar diretório de backup para %s: %w"), rel, err)
+			}
+		}
+		if err := j.root.Rename(dst, backup); err != nil {
+			return fmt.Errorf(i18n.T("restore: move existing %s to backup: %w", "restore: mover %s existente para backup: %w"), dst, err)
+		}
+		j.backups = append(j.backups, restoreBackup{path: dst, backup: backup, preserve: true})
 		return nil
 	}
 	backup, err := j.moveToBackup(dst)
@@ -405,6 +494,31 @@ func (j *restoreJournal) prepare(rel string, typ byte, force bool) error {
 	}
 	j.backups = append(j.backups, restoreBackup{path: dst, backup: backup})
 	return nil
+}
+
+func (j *restoreJournal) ensureBackupRoot() error {
+	if j.backupRoot != "" {
+		return nil
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	for range 10 {
+		var random [4]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return fmt.Errorf(i18n.T("restore: generate backup directory name: %w", "restore: gerar nome do diretório de backup: %w"), err)
+		}
+		rootRel := path.Join(".mestrion/restore-backups", stamp+"-"+hex.EncodeToString(random[:]))
+		if _, err := j.root.Lstat(filepath.FromSlash(rootRel)); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := mkdirAllTrackedInto(j.root, rootRel, 0o700, &j.backupDirs); err != nil {
+			return fmt.Errorf(i18n.T("restore: create backup directory: %w", "restore: criar diretório de backup: %w"), err)
+		}
+		j.backupRoot = rootRel
+		return nil
+	}
+	return errors.New(i18n.T("restore: could not create a backup directory", "restore: não foi possível criar um diretório de backup"))
 }
 
 func (j *restoreJournal) moveToBackup(dst string) (string, error) {
@@ -445,12 +559,20 @@ func (j *restoreJournal) rollback() error {
 			errs = append(errs, fmt.Errorf(i18n.T("restore: restore existing %s: %w", "restore: restaurar %s existente: %w"), b.path, err))
 		}
 	}
+	for i := len(j.backupDirs) - 1; i >= 0; i-- {
+		if err := j.root.Remove(j.backupDirs[i]); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf(i18n.T("restore: remove backup directory %s: %w", "restore: remover diretório de backup %s: %w"), j.backupDirs[i], err))
+		}
+	}
 	return errors.Join(errs...)
 }
 
 func (j *restoreJournal) discardBackups() error {
 	var errs []error
 	for _, b := range j.backups {
+		if b.preserve {
+			continue
+		}
 		if err := j.root.Remove(b.backup); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf(i18n.T("restore: remove overwrite backup %s: %w", "restore: remover backup de sobrescrita %s: %w"), b.backup, err))
 		}
@@ -460,6 +582,14 @@ func (j *restoreJournal) discardBackups() error {
 }
 
 func mkdirAllTracked(root *os.Root, rel string, mode fs.FileMode, journal *restoreJournal) error {
+	var created *[]string
+	if journal != nil {
+		created = &journal.created
+	}
+	return mkdirAllTrackedInto(root, rel, mode, created)
+}
+
+func mkdirAllTrackedInto(root *os.Root, rel string, mode fs.FileMode, created *[]string) error {
 	rel = path.Clean(strings.TrimSuffix(rel, "/"))
 	if rel == "." || rel == "" {
 		return nil
@@ -484,8 +614,8 @@ func mkdirAllTracked(root *os.Root, rel string, mode fs.FileMode, journal *resto
 		if err := root.Mkdir(full, mode); err != nil {
 			return err
 		}
-		if journal != nil {
-			journal.created = append(journal.created, full)
+		if created != nil {
+			*created = append(*created, full)
 		}
 	}
 	return nil
@@ -585,7 +715,7 @@ func scanArchive(file string, identities []age.Identity) (manifest Manifest, ent
 			}
 			computed[rel] = hex.EncodeToString(sum.Sum(nil))
 		}
-		entries = append(entries, archiveEntry{rel: rel, typ: hdr.Typeflag, size: hdr.Size, link: hdr.Linkname})
+		entries = append(entries, archiveEntry{rel: rel, typ: hdr.Typeflag, size: hdr.Size, link: hdr.Linkname, modTime: hdr.ModTime})
 	}
 	if !foundManifest {
 		return Manifest{}, nil, errors.New(i18n.T("restore: file is not a mestrion backup (missing manifest)", "restore: arquivo não é um backup do mestrion (manifesto ausente)"))
