@@ -51,7 +51,7 @@ Para adicionar outro agente compatível com ACP, defina um perfil em `~/.config/
 ## O que o Mestrion faz
 
 - **Backup e restauração portáteis:** arquiva configurações, skills, MCPs e histórico de sessões dos agentes suportados.
-- **Migração mais segura:** exclui credenciais por padrão, cria snapshots dos bancos SQLite suportados, remove credenciais das tabelas do OpenCode, valida caminhos e symlinks e não sobrescreve sem `--force`.
+- **Migração mais segura:** exclui credenciais por padrão, cria snapshots dos bancos SQLite suportados, remove credenciais das tabelas do OpenCode, valida caminhos e symlinks e não sobrescreve sem `--force` ou `--merge`; `--backup-existing` preserva arquivos substituídos em um diretório de backup com data e hora.
 - **Uma interface para cinco agentes ACP:** Claude Code, Codex, Gemini/Antigravity, OpenCode e GitHub Copilot.
 - **Skills e presets:** descobre os diretórios de skills dos agentes e reutiliza seleções com presets.
 

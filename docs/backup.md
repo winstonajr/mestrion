@@ -15,6 +15,8 @@ mestrion restore --identity key.txt old-machine.tar.gz.age
 mestrion restore --agents claude,codex old-machine.tar.gz
 mestrion restore --dest /mnt/new-home --dry-run old-machine.tar.gz
 mestrion restore --dest /mnt/new-home --force old-machine.tar.gz
+mestrion restore --dest /mnt/new-home --merge keep-existing old-machine.tar.gz
+mestrion restore --dest /mnt/new-home --merge keep-newer --backup-existing old-machine.tar.gz
 mestrion backup --list old-machine.tar.gz
 mestrion verify old-machine.tar.gz
 mestrion verify --identity key.txt old-machine.tar.gz.age
@@ -31,7 +33,9 @@ Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-
 
 `--encrypt` uses an age passphrase prompted twice without echo; `--recipient` encrypts to an age public recipient and implies encryption. Restore detects age archives and prompts for the passphrase, or accepts an age identity file with `--identity`. Protect the passphrase or identity separately from the archive. `--include-auth` emits a warning; encryption is strongly recommended when authentication data is included.
 
-Restore options: `--agents <list>` selects comma-separated agents (default `all`), `--dest <dir>` selects the destination home, `--identity <file>` supplies an age identity, `--force` permits replacing existing paths, and `--dry-run` reports what would be restored without writing. Shared skills are included with a selective restore. `backup --list <file>` inspects the manifest and entries without extracting. `verify <file>` checks archive structure, per-file SHA-256 hashes, and manifest totals without writing; it reports `OK` with file, symlink, directory, and byte totals, or fails with the affected path and a corruption error. Encrypted archives can be verified with `--identity` or the passphrase prompt. Restore also verifies v2 hashes before writing and aborts on a checksum mismatch.
+Restore options: `--agents <list>` selects comma-separated agents (default `all`), `--dest <dir>` selects the destination home, `--identity <file>` supplies an age identity, `--force` permits replacing existing paths, and `--dry-run` reports what would be restored without writing. Shared skills are included with a selective restore. Without `--force` or `--merge`, existing paths are conflicts and nothing is written.
+
+`--merge <strategy>` resolves conflicts without discarding data silently: `keep-existing` leaves conflicting destination paths untouched and restores only missing paths, `keep-newer` keeps the destination when it is at least as new as the archived entry and replaces it otherwise, and `prefer-archive` replaces conflicts with the archived entry. `--merge` and `--force` are mutually exclusive. `--backup-existing` moves paths that are replaced into a timestamped directory under `~/.mestrion/restore-backups/` and never deletes the previous content; it applies to overwrites from `--force`, `--merge prefer-archive`, or `--merge keep-newer`. Restore reports the kept, replaced, and backed-up paths, and `--dry-run` predicts those results without writing. The default remains to refuse conflicts. Existing directories are never replaced by archived files or symlinks: `keep-existing` and `keep-newer` keep them, while `--force` and `--merge prefer-archive` fail before writing. `backup --list <file>` inspects the manifest and entries without extracting. `verify <file>` checks archive structure, per-file SHA-256 hashes, and manifest totals without writing; it reports `OK` with file, symlink, directory, and byte totals, or fails with the affected path and a corruption error. Encrypted archives can be verified with `--identity` or the passphrase prompt. Restore also verifies v2 hashes before writing and aborts on a checksum mismatch.
 
 ## Streaming and remote migration
 
@@ -72,6 +76,6 @@ Authentication files are excluded unless `--include-auth` is set. Archives are c
 
 ## Restore safety
 
-Restore rejects unexpected archive paths, path traversal, duplicate file entries, unsupported entry types, and symlinks resolving outside the destination home. Existing destinations are reported as conflicts unless `--force` is provided. `--dry-run` scans and validates the archive without writing. If extraction fails partway through, restore removes newly created files and directories and restores any paths overwritten with `--force`, leaving no partial restore behind.
+Restore rejects unexpected archive paths, path traversal, duplicate file entries, unsupported entry types, and symlinks resolving outside the destination home. Existing destinations are reported as conflicts unless `--force` or `--merge` is provided. `--dry-run` scans and validates the archive without writing. If extraction fails partway through, restore removes newly created files and directories and restores any overwritten paths from the journal, including files and symlinks moved by `--backup-existing`, leaving no partial restore or backup directory behind. On success, `--backup-existing` keeps the previous files in the timestamped backup directory and removes only internal temporary rollback files.
 
 Restore into the target home before starting the agents. Large histories and databases can make archives sizable.

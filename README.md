@@ -51,7 +51,7 @@ To add another ACP-compatible agent, define a custom profile in `~/.config/mestr
 ## What it does
 
 - **Portable backup and restore:** archives configuration, skills, MCP setup, and session history for supported agents.
-- **Safer migration:** excludes credentials by default, snapshots supported SQLite databases, scrubs OpenCode credential tables, validates archive paths and symlinks, and refuses overwrites unless `--force` is given.
+- **Safer migration:** excludes credentials by default, snapshots supported SQLite databases, scrubs OpenCode credential tables, validates archive paths and symlinks, and refuses overwrites unless `--force` or `--merge` is chosen; `--backup-existing` preserves replaced files in a timestamped backup directory.
 - **One interface for five ACP agents:** Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot.
 - **Skills and presets:** discovers agent skill roots and reuses selected skills with presets.
 

@@ -14,7 +14,7 @@ const (
 	completionAgents       = "claude codex gemini opencode copilot cc cx gm oc cp"
 	completionFlags        = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"
 	completionBackupFlags  = "--agents --include-auth --encrypt --recipient --force --list -o -h --help --lang"
-	completionRestoreFlags = "--agents --dest --identity --force --dry-run -h --help --lang"
+	completionRestoreFlags = "--agents --dest --identity --force --merge --backup-existing --dry-run -h --help --lang"
 	completionMigrateFlags = "--agents --include-auth --force --yes -y --dry-run --dest --remote-bin -h --help --lang"
 )
 
@@ -170,6 +170,8 @@ func fishCompletion() string {
 		"-l dest -r -F",
 		"-l identity -r -F",
 		"-l force",
+		"-l merge -r -a 'keep-existing keep-newer prefer-archive'",
+		"-l backup-existing",
 		"-l dry-run",
 		"-s h -l help",
 	} {
