@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	completionCommands = "backup bk restore rs verify update doctor setup completion cc cx gm oc cp"
+	completionCommands = "backup bk restore rs verify migrate update doctor setup completion cc cx gm oc cp"
 	completionAgents   = "claude codex gemini opencode copilot cc cx gm oc cp"
-	completionFlags    = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"
+	completionFlags    = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel --agents --include-auth --force --dest --dry-run --remote-bin"
 )
 
 func runCompletion(args []string, out io.Writer) error {

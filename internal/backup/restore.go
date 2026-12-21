@@ -267,15 +267,17 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 	}
 
 	var restoredSymlinks []archiveEntry
+	var journal *restoreJournal
+	if root != nil {
+		journal = &restoreJournal{root: root}
+	}
 	restoreComplete := false
 	defer func() {
-		if restoreComplete || root == nil {
+		if restoreComplete || journal == nil {
 			return
 		}
-		for _, symlink := range restoredSymlinks {
-			if err := root.Remove(filepath.FromSlash(symlink.rel)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				retErr = errors.Join(retErr, fmt.Errorf(i18n.T("restore: remove symlink %s after failure: %w", "restore: remover symlink %s após falha: %w"), symlink.rel, err))
-			}
+		if err := journal.rollback(); err != nil {
+			retErr = errors.Join(retErr, err)
 		}
 	}()
 
@@ -318,10 +320,13 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		if err := validateRestoreParents(root, rel); err != nil {
 			return res, err
 		}
+		if err := journal.prepare(rel, hdr.Typeflag, opts.Force); err != nil {
+			return res, err
+		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := restoreDir(root, rel, hdr, opts.Force); err != nil {
+			if err := restoreDir(root, rel, hdr, opts.Force, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: directory %s: %w", "restore: diretório %s: %w"), rel, err)
 			}
 		case tar.TypeSymlink:
@@ -331,12 +336,12 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 			if err := validateSymlinkTarget(root, rel, hdr.Linkname); err != nil {
 				return res, err
 			}
-			if err := restoreSymlink(root, rel, hdr.Linkname, opts.Force); err != nil {
+			if err := restoreSymlink(root, rel, hdr.Linkname, opts.Force, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: symlink %s: %w", "restore: symlink %s: %w"), rel, err)
 			}
 			restoredSymlinks = append(restoredSymlinks, archiveEntry{rel: rel, typ: hdr.Typeflag, link: hdr.Linkname})
 		case tar.TypeReg:
-			if err := restoreFile(root, rel, hdr, tr, opts.Force); err != nil {
+			if err := restoreFile(root, rel, hdr, tr, opts.Force, journal); err != nil {
 				return res, fmt.Errorf(i18n.T("restore: file %s: %w", "restore: arquivo %s: %w"), rel, err)
 			}
 			res.Files++
@@ -357,7 +362,133 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		}
 	}
 	restoreComplete = true
+	if journal != nil {
+		if err := journal.discardBackups(); err != nil {
+			return res, err
+		}
+	}
 	return res, nil
+}
+
+type restoreBackup struct {
+	path   string
+	backup string
+}
+
+type restoreJournal struct {
+	root    *os.Root
+	created []string
+	backups []restoreBackup
+}
+
+func (j *restoreJournal) prepare(rel string, typ byte, force bool) error {
+	if j == nil || j.root == nil || !force {
+		return nil
+	}
+	dst := filepath.FromSlash(rel)
+	info, err := j.root.Lstat(dst)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf(i18n.T("restore: check %s: %w", "restore: verificar %s: %w"), rel, err)
+	}
+	if info.IsDir() {
+		return nil
+	}
+	if typ == tar.TypeDir && info.IsDir() {
+		return nil
+	}
+	backup, err := j.moveToBackup(dst)
+	if err != nil {
+		return err
+	}
+	j.backups = append(j.backups, restoreBackup{path: dst, backup: backup})
+	return nil
+}
+
+func (j *restoreJournal) moveToBackup(dst string) (string, error) {
+	parent := filepath.Dir(dst)
+	for range 10 {
+		var random [16]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return "", fmt.Errorf(i18n.T("restore: generate backup filename: %w", "restore: gerar nome de backup temporário: %w"), err)
+		}
+		backup := filepath.Join(parent, ".mestrion-restore-backup-"+hex.EncodeToString(random[:]))
+		if _, err := j.root.Lstat(backup); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		if err := j.root.Rename(dst, backup); err != nil {
+			return "", fmt.Errorf(i18n.T("restore: preserve existing %s: %w", "restore: preservar %s existente: %w"), dst, err)
+		}
+		return backup, nil
+	}
+	return "", errors.New(i18n.T("restore: could not create a backup filename", "restore: não foi possível criar um nome de backup"))
+}
+
+func (j *restoreJournal) rollback() error {
+	var errs []error
+	for i := len(j.created) - 1; i >= 0; i-- {
+		path := j.created[i]
+		if err := j.root.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf(i18n.T("restore: remove partial path %s: %w", "restore: remover caminho parcial %s: %w"), path, err))
+		}
+	}
+	for i := len(j.backups) - 1; i >= 0; i-- {
+		b := j.backups[i]
+		if err := j.root.Remove(b.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf(i18n.T("restore: remove partial path %s: %w", "restore: remover caminho parcial %s: %w"), b.path, err))
+		}
+		if err := j.root.Rename(b.backup, b.path); err != nil {
+			errs = append(errs, fmt.Errorf(i18n.T("restore: restore existing %s: %w", "restore: restaurar %s existente: %w"), b.path, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (j *restoreJournal) discardBackups() error {
+	var errs []error
+	for _, b := range j.backups {
+		if err := j.root.Remove(b.backup); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf(i18n.T("restore: remove overwrite backup %s: %w", "restore: remover backup de sobrescrita %s: %w"), b.backup, err))
+		}
+	}
+	j.backups = nil
+	return errors.Join(errs...)
+}
+
+func mkdirAllTracked(root *os.Root, rel string, mode fs.FileMode, journal *restoreJournal) error {
+	rel = path.Clean(strings.TrimSuffix(rel, "/"))
+	if rel == "." || rel == "" {
+		return nil
+	}
+	current := ""
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		current = path.Join(current, part)
+		full := filepath.FromSlash(current)
+		info, err := root.Lstat(full)
+		if err == nil {
+			if !info.IsDir() {
+				return fmt.Errorf("%s exists and is not a directory", full)
+			}
+			continue
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := root.Mkdir(full, mode); err != nil {
+			return err
+		}
+		if journal != nil {
+			journal.created = append(journal.created, full)
+		}
+	}
+	return nil
 }
 
 func validateRestoreParents(root *os.Root, rel string) error {
@@ -707,7 +838,7 @@ func withinDir(base, p string) bool {
 	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)))
 }
 
-func restoreDir(root *os.Root, rel string, hdr *tar.Header, force bool) error {
+func restoreDir(root *os.Root, rel string, hdr *tar.Header, force bool, journal *restoreJournal) error {
 	dst := filepath.FromSlash(rel)
 	mode := os.FileMode(hdr.Mode).Perm()
 	if mode == 0 {
@@ -727,7 +858,7 @@ func restoreDir(root *os.Root, rel string, hdr *tar.Header, force bool) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := root.MkdirAll(dst, mode|0o700); err != nil {
+	if err := mkdirAllTracked(root, rel, mode|0o700, journal); err != nil {
 		return err
 	}
 	_ = root.Chmod(dst, mode)
@@ -737,10 +868,12 @@ func restoreDir(root *os.Root, rel string, hdr *tar.Header, force bool) error {
 	return nil
 }
 
-func restoreSymlink(root *os.Root, rel, link string, force bool) error {
+func restoreSymlink(root *os.Root, rel, link string, force bool, journal *restoreJournal) error {
 	dst := filepath.FromSlash(rel)
-	if err := root.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+	if parent := path.Dir(rel); parent != "." {
+		if err := mkdirAllTracked(root, parent, 0o755, journal); err != nil {
+			return err
+		}
 	}
 	if fi, err := root.Lstat(dst); err == nil {
 		if !force {
@@ -755,14 +888,19 @@ func restoreSymlink(root *os.Root, rel, link string, force bool) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	if journal != nil {
+		journal.created = append(journal.created, dst)
+	}
 	return root.Symlink(filepath.FromSlash(link), dst)
 }
 
-func restoreFile(root *os.Root, rel string, hdr *tar.Header, r io.Reader, force bool) (retErr error) {
+func restoreFile(root *os.Root, rel string, hdr *tar.Header, r io.Reader, force bool, journal *restoreJournal) (retErr error) {
 	dst := filepath.FromSlash(rel)
 	parent := filepath.Dir(dst)
-	if err := root.MkdirAll(parent, 0o755); err != nil {
-		return err
+	if parentRel := path.Dir(rel); parentRel != "." {
+		if err := mkdirAllTracked(root, parentRel, 0o755, journal); err != nil {
+			return err
+		}
 	}
 	mode := os.FileMode(hdr.Mode).Perm()
 	if mode == 0 {
@@ -772,6 +910,9 @@ func restoreFile(root *os.Root, rel string, hdr *tar.Header, r io.Reader, force 
 		f, err := root.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 		if err != nil {
 			return err
+		}
+		if journal != nil {
+			journal.created = append(journal.created, dst)
 		}
 		return writeRestored(root, f, dst, hdr, r)
 	}
@@ -804,6 +945,9 @@ func restoreFile(root *os.Root, rel string, hdr *tar.Header, r io.Reader, force 
 	tmpOpen = false
 	if err := root.Rename(tmpName, dst); err != nil {
 		return err
+	}
+	if journal != nil {
+		journal.created = append(journal.created, dst)
 	}
 	cleanup = false
 	return nil
