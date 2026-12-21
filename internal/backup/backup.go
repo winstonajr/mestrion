@@ -51,8 +51,10 @@ type Options struct {
 	IncludeAuth   bool
 	Recipients    []age.Recipient
 	Output        string
-	Force         bool
-	Progress      func(done, total int) error
+	// Writer receives the archive when Output is "-" (stdout).
+	Writer   io.Writer
+	Force    bool
+	Progress func(done, total int) error
 }
 
 // AgentSummary is the per-agent section of the manifest.
@@ -164,23 +166,36 @@ func Create(opts Options) (result Result, retErr error) {
 		return Result{}, fmt.Errorf(i18n.T("backup: manifest: %w", "backup: manifesto: %w"), err)
 	}
 
-	flags := os.O_CREATE | os.O_WRONLY
-	if opts.Force {
-		flags |= os.O_TRUNC
+	streaming := opts.Output == "-"
+	var f *os.File
+	counter := &countingWriter{}
+	var output io.Writer
+	if streaming {
+		counter.w = opts.Writer
+		if counter.w == nil {
+			counter.w = os.Stdout
+		}
+		output = counter
 	} else {
-		flags |= os.O_EXCL
-	}
-	f, err := os.OpenFile(opts.Output, flags, 0o600)
-	if err != nil {
-		return Result{}, fmt.Errorf(i18n.T("backup: create %s: %w", "backup: criar %s: %w"), opts.Output, err)
-	}
-	if err := f.Chmod(0o600); err != nil {
-		return Result{}, fmt.Errorf(i18n.T("backup: secure output file: %w", "backup: proteger arquivo de saída: %w"), err)
+		flags := os.O_CREATE | os.O_WRONLY
+		if opts.Force {
+			flags |= os.O_TRUNC
+		} else {
+			flags |= os.O_EXCL
+		}
+		f, err = os.OpenFile(opts.Output, flags, 0o600)
+		if err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: create %s: %w", "backup: criar %s: %w"), opts.Output, err)
+		}
+		if err := f.Chmod(0o600); err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: secure output file: %w", "backup: proteger arquivo de saída: %w"), err)
+		}
+		output = f
 	}
 	ok := false
 	fileClosed := false
 	defer func() {
-		if !ok {
+		if !ok && !streaming {
 			if !fileClosed {
 				if err := f.Close(); err != nil {
 					retErr = errors.Join(retErr, fmt.Errorf(i18n.T("backup: close incomplete output: %w", "backup: fechar arquivo de saída incompleto: %w"), err))
@@ -192,7 +207,7 @@ func Create(opts Options) (result Result, retErr error) {
 		}
 	}()
 
-	var archiveWriter io.Writer = f
+	archiveWriter := output
 	var encryptedWriter io.WriteCloser
 	encryptedClosed := false
 	defer func() {
@@ -203,7 +218,7 @@ func Create(opts Options) (result Result, retErr error) {
 		}
 	}()
 	if len(opts.Recipients) > 0 {
-		encryptedWriter, err = age.Encrypt(f, opts.Recipients...)
+		encryptedWriter, err = age.Encrypt(output, opts.Recipients...)
 		if err != nil {
 			return Result{}, fmt.Errorf(i18n.T("backup: age encryption: %w", "backup: criptografia age: %w"), err)
 		}
@@ -292,18 +307,35 @@ func Create(opts Options) (result Result, retErr error) {
 			return Result{}, fmt.Errorf(i18n.T("backup: close age encryption: %w", "backup: fechar criptografia age: %w"), err)
 		}
 	}
-	err = f.Close()
-	fileClosed = true
-	if err != nil {
-		return Result{}, fmt.Errorf(i18n.T("backup: close file: %w", "backup: fechar arquivo: %w"), err)
+	if f != nil {
+		err = f.Close()
+		fileClosed = true
+		if err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: close file: %w", "backup: fechar arquivo: %w"), err)
+		}
 	}
 	ok = true
 
-	st, err := os.Stat(opts.Output)
-	if err != nil {
-		return Result{}, fmt.Errorf(i18n.T("backup: final file: %w", "backup: arquivo final: %w"), err)
+	size := counter.n
+	if !streaming {
+		st, err := os.Stat(opts.Output)
+		if err != nil {
+			return Result{}, fmt.Errorf(i18n.T("backup: final file: %w", "backup: arquivo final: %w"), err)
+		}
+		size = st.Size()
 	}
-	return Result{Path: opts.Output, Size: st.Size(), Manifest: manifest, Warnings: warnings}, nil
+	return Result{Path: opts.Output, Size: size, Manifest: manifest, Warnings: warnings}, nil
+}
+
+type countingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+	return n, err
 }
 
 func hashPlan(items []planItem) ([]FileHash, error) {

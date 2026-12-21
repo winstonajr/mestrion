@@ -91,7 +91,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		}
 		out = "mestrion-backup-" + time.Now().Format("20060102-150405") + extension
 	}
-	if !*force {
+	if out != "-" && !*force {
 		if _, err := os.Stat(out); err == nil {
 			return fmt.Errorf(i18n.T("file %q already exists (use --force to overwrite)", "arquivo %q já existe (use --force para sobrescrever)"), out)
 		}
@@ -126,6 +126,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		IncludeAuth:   *includeAuth,
 		Recipients:    recipients,
 		Output:        out,
+		Writer:        stdout,
 		Force:         *force,
 		Progress:      progress,
 	})
@@ -150,28 +151,37 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		return warningErr
 	}
 
-	if _, err := fmt.Fprintln(stdout, i18n.F("Backup created: %s (%s)", "Backup criado: %s (%s)", res.Path, humanBytes(res.Size))); err != nil {
+	summaryOut := stdout
+	if out == "-" {
+		summaryOut = stderr
+	}
+	if out == "-" {
+		if _, err := fmt.Fprintln(summaryOut, i18n.T("Archive streamed to stdout.", "Arquivo transmitido para stdout.")); err != nil {
+			return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
+		}
+	}
+	if _, err := fmt.Fprintln(summaryOut, i18n.F("Backup created: %s (%s)", "Backup criado: %s (%s)", res.Path, humanBytes(res.Size))); err != nil {
 		return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
 	}
 	if res.Manifest.Encrypted {
-		if _, err := fmt.Fprintln(stdout, i18n.T("Archive encrypted with age.", "Arquivo criptografado com age.")); err != nil {
+		if _, err := fmt.Fprintln(summaryOut, i18n.T("Archive encrypted with age.", "Arquivo criptografado com age.")); err != nil {
 			return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
 		}
 	}
 	for _, a := range res.Manifest.Agents {
-		if _, err := fmt.Fprintf(stdout, "  %-14s %s, %s\n", a.ID,
+		if _, err := fmt.Fprintf(summaryOut, "  %-14s %s, %s\n", a.ID,
 			i18n.N(a.Files, "%d file", "%d files", "%d arquivo", "%d arquivos"),
 			humanBytes(a.Bytes)); err != nil {
 			return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
 		}
 	}
-	if _, err := fmt.Fprintln(stdout, i18n.F("Summary: %d files, %s of source data, %d warning(s).",
+	if _, err := fmt.Fprintln(summaryOut, i18n.F("Summary: %d files, %s of source data, %d warning(s).",
 		"Resumo: %d arquivos, %s de dados de origem, %d aviso(s).",
 		res.Manifest.Files, humanBytes(res.Manifest.Bytes), len(res.Warnings))); err != nil {
 		return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
 	}
 	if !*includeAuth {
-		if _, err := fmt.Fprintln(stdout, i18n.T(
+		if _, err := fmt.Fprintln(summaryOut, i18n.T(
 			"Credentials and tokens were not included; log in again on the destination or use --include-auth.",
 			"Credenciais e tokens não foram incluídos; faça login de novo no destino ou use --include-auth.",
 		)); err != nil {
@@ -241,6 +251,10 @@ func parseAgeRecipient(value string) (age.Recipient, error) {
 }
 
 func runRestore(args []string, stdout, stderr io.Writer) error {
+	return runRestoreWithInput(args, os.Stdin, stdout, stderr)
+}
+
+func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Writer) (retErr error) {
 	fs := flag.NewFlagSet(commandName()+" restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
@@ -266,6 +280,20 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		return errors.Join(errors.New(i18n.T("provide the backup file", "informe o arquivo de backup")), usageErr)
 	}
 	archive := fs.Arg(0)
+	displayArchive := archive
+	if archive == "-" {
+		spooled, cleanup, err := spoolArchiveInput(input)
+		if err != nil {
+			return err
+		}
+		archive = spooled
+		displayArchive = i18n.T("stdin", "stdin")
+		defer func() {
+			if err := cleanup(); err != nil {
+				retErr = errors.Join(retErr, err)
+			}
+		}()
+	}
 
 	profiles, includeShared, err := resolveRestoreSelection(*agentsFlag)
 	if err != nil {
@@ -324,7 +352,7 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 	if *dryRun {
 		if err := writeOutputLine(stdout, i18n.F("Dry run: %s would restore %d files and %d symlinks (%s) into %s",
 			"Simulação: %s restauraria %d arquivos e %d symlinks (%s) em %s",
-			archive, res.Files, res.Symlinks, humanBytes(res.Bytes), home)); err != nil {
+			displayArchive, res.Files, res.Symlinks, humanBytes(res.Bytes), home)); err != nil {
 			return err
 		}
 	} else {
@@ -355,6 +383,44 @@ func runRestore(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	return nil
+}
+
+func spoolArchiveInput(input io.Reader) (path string, cleanup func() error, retErr error) {
+	file, err := os.CreateTemp("", "mestrion-restore-*")
+	if err != nil {
+		return "", nil, fmt.Errorf(i18n.T("restore: create temporary archive: %w", "restore: criar arquivo temporário: %w"), err)
+	}
+	path = file.Name()
+	closed := false
+	defer func() {
+		if retErr != nil {
+			if !closed {
+				if err := file.Close(); err != nil {
+					retErr = errors.Join(retErr, fmt.Errorf(i18n.T("restore: close temporary archive: %w", "restore: fechar arquivo temporário: %w"), err))
+				}
+			}
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				retErr = errors.Join(retErr, fmt.Errorf(i18n.T("restore: remove temporary archive: %w", "restore: remover arquivo temporário: %w"), err))
+			}
+		}
+	}()
+	if err := file.Chmod(0o600); err != nil {
+		return "", nil, fmt.Errorf(i18n.T("restore: secure temporary archive: %w", "restore: proteger arquivo temporário: %w"), err)
+	}
+	if _, err := io.Copy(file, input); err != nil {
+		return "", nil, fmt.Errorf(i18n.T("restore: read archive from stdin: %w", "restore: ler arquivo da entrada padrão: %w"), err)
+	}
+	if err := file.Close(); err != nil {
+		closed = true
+		return "", nil, fmt.Errorf(i18n.T("restore: close temporary archive: %w", "restore: fechar arquivo temporário: %w"), err)
+	}
+	closed = true
+	return path, func() error {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf(i18n.T("restore: remove temporary archive: %w", "restore: remover arquivo temporário: %w"), err)
+		}
+		return nil
+	}, nil
 }
 
 func runVerify(args []string, stdout, stderr io.Writer) error {

@@ -37,4 +37,4 @@ mestrion completion fish           # save as ~/.config/fish/completions/mestrion
 mestrion completion powershell | Out-String | Invoke-Expression
 ```
 
-The generated scripts complete agent shortcuts, the agent flag, common options, backup/restore aliases, and subcommands.
+The generated scripts complete agent shortcuts, the agent flag, common options, backup/restore aliases, and subcommands. Completion is context-aware for `backup`/`bk`, `restore`/`rs`, and `migrate`: each command offers its own flags (for example `--encrypt`, `--recipient`, and `--list` for backup; `--dest`, `--identity`, and `--dry-run` for restore), archive files are completed for restore positional arguments and `backup --list`, file-valued options such as `-o` and `--identity` complete paths, and `--dest` completes directories. This works for both `mestrion` and `msn` across bash, zsh, fish, and PowerShell.

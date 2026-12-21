@@ -27,7 +27,7 @@ msn bk
 msn rs mestrion-backup-AAAAMMDD-HHMMSS.tar.gz
 ```
 
-Os comandos curtos são aliases: `msn bk` equivale a `mestrion backup` e `msn rs` a `mestrion restore`. O instalador verifica o SHA-256 e não cria o symlink `msn` se esse comando já existir no `PATH`.
+Os comandos curtos são aliases: `msn bk` equivale a `mestrion backup` e `msn rs` a `mestrion restore`. O instalador verifica o SHA-256 e não cria o symlink `msn` se esse comando já existir no `PATH`. Para migrar para outra máquina em um comando, execute `mestrion migrate usuário@host`; ele verifica o destino remoto com uma simulação, pede confirmação e restaura por SSH. Também é possível transmitir diretamente com `mestrion backup -o - | mestrion restore -`.
 
 ## Configuração
 
@@ -84,6 +84,7 @@ Fontes das demos e GIFs gerados ficam em [`docs/media/`](docs/media/).
 | Backup | `msn bk` | `mestrion backup` |
 | Restauração | `msn rs <arquivo>` | `mestrion restore <arquivo>` |
 | Verificar arquivo | `msn verify <arquivo>` | `mestrion verify <arquivo>` |
+| Migrar para um host | — | `mestrion migrate usuário@host` |
 | Diagnóstico dos agentes | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
 | Codex | `msn cx` | `mestrion --agent codex` |
@@ -141,7 +142,7 @@ Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [at
 
 Arquivos no formato `mestrion-backup/v2` incluem hashes SHA-256 por arquivo e podem ser validados com `mestrion verify`. Arquivos no formato `mestrion-backup/v1`, inclusive os criados por versões anteriores como a v0.6.1, continuam compatíveis para inspeção, verificação e restauração. O campo da versão do Mestrion no manifesto é apenas informativo; formatos incompatíveis no futuro usarão um novo identificador. Os testes de restauração e caminhos são executados no Linux, macOS e Windows; veja a [política de compatibilidade](docs/backup.md#backup-format-compatibility).
 
-**Resumo de segurança:** o Mestrion grava os arquivos localmente com permissão `0600`; arquivos de autenticação ficam de fora, a menos que `--include-auth` seja solicitado. O Mestrion não envia arquivos de backup nem contata provedores durante backup/restore. A restauração valida caminhos e destinos de symlinks antes de gravar. Se você optar por transferir contexto ao trocar de agente, o resumo exato exibido na prévia será enviado ao provedor do novo agente e poderá conter informações sensíveis.
+**Resumo de segurança:** o Mestrion grava os arquivos localmente com permissão `0600`; arquivos de autenticação ficam de fora, a menos que `--include-auth` seja solicitado. O Mestrion não envia arquivos de backup nem contata provedores durante backup/restore, a menos que você execute explicitamente `mestrion migrate`, que transfere um arquivo temporário por SSH para o host informado. A restauração valida caminhos e destinos de symlinks antes de gravar e desfaz extrações parciais em caso de falha. Se você optar por transferir contexto ao trocar de agente, o resumo exato exibido na prévia será enviado ao provedor do novo agente e poderá conter informações sensíveis.
 
 ## Comunidade e suporte
 

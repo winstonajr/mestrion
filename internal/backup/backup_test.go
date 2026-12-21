@@ -1272,3 +1272,106 @@ func TestCreateExcludesSkippedPathsAndKeepsStateCounts(t *testing.T) {
 		t.Errorf("manifest agents = %+v, want one copilot entry with 2 files", manifest.Agents)
 	}
 }
+
+func TestRestoreRollsBackNewFilesOnFailure(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), `{"model":"demo"}`)
+	writeFile(t, filepath.Join(home, ".claude/projects/demo/session.jsonl"), `{"type":"user"}`+"\n")
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if _, err := Create(Options{Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	progressErr := errors.New("stop mid restore")
+	_, err := Restore(RestoreOptions{
+		Archive: archive,
+		Home:    dest,
+		Progress: func(done, total int) error {
+			if done == total {
+				return progressErr
+			}
+			return nil
+		},
+	})
+	if !errors.Is(err, progressErr) {
+		t.Fatalf("Restore error = %v, want progress error", err)
+	}
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed restore left paths behind: %v", entries)
+	}
+}
+
+func TestRestoreFailureRestoresOverwrittenFiles(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), "new settings")
+	writeFile(t, filepath.Join(home, ".claude/projects/demo/session.jsonl"), "new session")
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if _, err := Create(Options{Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	existing := filepath.Join(dest, ".claude", "settings.json")
+	writeFile(t, existing, "original settings")
+	progressErr := errors.New("stop mid restore")
+	_, err := Restore(RestoreOptions{
+		Archive: archive,
+		Home:    dest,
+		Force:   true,
+		Progress: func(done, total int) error {
+			if done == total {
+				return progressErr
+			}
+			return nil
+		},
+	})
+	if !errors.Is(err, progressErr) {
+		t.Fatalf("Restore error = %v, want progress error", err)
+	}
+	got, err := os.ReadFile(existing)
+	if err != nil || string(got) != "original settings" {
+		t.Fatalf("overwritten file was not restored: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".claude", "projects", "demo", "session.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new file from failed force restore was left behind: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(existing))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".mestrion-restore-") {
+			t.Fatalf("rollback left temporary file %q", entry.Name())
+		}
+	}
+}
+
+func TestRestoreForceCleansOverwriteBackups(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".claude/settings.json"), "new")
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if _, err := Create(Options{Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive}); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	writeFile(t, filepath.Join(dest, ".claude/settings.json"), "old")
+	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest, Force: true}); err != nil {
+		t.Fatalf("force restore: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dest, ".claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".mestrion-restore-") {
+			t.Fatalf("successful restore left backup file %q", entry.Name())
+		}
+	}
+	got, err := os.ReadFile(filepath.Join(dest, ".claude", "settings.json"))
+	if err != nil || string(got) != "new" {
+		t.Fatalf("restored file = %q, %v", got, err)
+	}
+}
