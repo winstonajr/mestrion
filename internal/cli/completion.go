@@ -10,12 +10,14 @@ import (
 )
 
 const (
-	completionCommands     = "backup bk restore rs verify migrate update doctor setup completion cc cx gm oc cp"
-	completionAgents       = "claude codex gemini opencode copilot cc cx gm oc cp"
-	completionFlags        = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"
-	completionBackupFlags  = "--agents --include-auth --encrypt --recipient --force --list -o -h --help --lang"
-	completionRestoreFlags = "--agents --dest --identity --force --merge --backup-existing --dry-run -h --help --lang"
-	completionMigrateFlags = "--agents --include-auth --force --yes -y --dry-run --dest --remote-bin -h --help --lang"
+	completionCommands         = "backup bk restore rs verify migrate sessions update doctor setup completion cc cx gm oc cp"
+	completionSessionsCommands = "list search export"
+	completionAgents           = "claude codex gemini opencode copilot cc cx gm oc cp"
+	completionFlags            = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"
+	completionBackupFlags      = "--agents --include-auth --encrypt --recipient --force --list -o -h --help --lang"
+	completionRestoreFlags     = "--agents --dest --identity --force --merge --backup-existing --dry-run -h --help --lang"
+	completionMigrateFlags     = "--agents --include-auth --force --yes -y --dry-run --dest --remote-bin -h --help --lang"
+	completionSessionsFlags    = "--agent -a --archive --identity --json --format -h --help --lang"
 )
 
 func runCompletion(args []string, out io.Writer) error {
@@ -42,20 +44,30 @@ func runCompletion(args []string, out io.Writer) error {
 func bashCompletion() string {
 	return `# Add to ~/.bashrc: eval "$(mestrion completion bash)"
 _mestrion_complete() {
-  local cur prev words sub i
+  local cur prev words sub ssub i j
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
   sub=""
+  ssub=""
   for ((i=1; i<COMP_CWORD; i++)); do
     case "${COMP_WORDS[i]}" in
       backup|bk) sub="backup"; break ;;
       restore|rs) sub="restore"; break ;;
       migrate) sub="migrate"; break ;;
+      sessions)
+        sub="sessions"
+        for ((j=i+1; j<COMP_CWORD; j++)); do
+          case "${COMP_WORDS[j]}" in
+            list|search|export) ssub="${COMP_WORDS[j]}"; break ;;
+          esac
+        done
+        break ;;
     esac
   done
   case "$prev" in
     --agent|-a|--agents) COMPREPLY=( $(compgen -W "` + completionAgents + `" -- "$cur") ); return ;;
-    -o|--identity|--recipient) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+    -o|--identity|--recipient|--archive) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+    --format) COMPREPLY=( $(compgen -W "md json" -- "$cur") ); return ;;
     --list)
       if [[ "$sub" == "backup" ]]; then
         COMPREPLY=( $(compgen -f -- "$cur") )
@@ -73,8 +85,11 @@ _mestrion_complete() {
       backup) COMPREPLY=( $(compgen -W "` + completionBackupFlags + `" -- "$cur") ) ;;
       restore) COMPREPLY=( $(compgen -W "` + completionRestoreFlags + `" -- "$cur") ) ;;
       migrate) COMPREPLY=( $(compgen -W "` + completionMigrateFlags + `" -- "$cur") ) ;;
+      sessions) COMPREPLY=( $(compgen -W "` + completionSessionsFlags + `" -- "$cur") ) ;;
       *) COMPREPLY=( $(compgen -W "` + completionFlags + `" -- "$cur") ) ;;
     esac
+  elif [[ "$sub" == "sessions" && -z "$ssub" ]]; then
+    COMPREPLY=( $(compgen -W "` + completionSessionsCommands + `" -- "$cur") )
   elif [[ -z "$sub" ]]; then
     COMPREPLY=( $(compgen -W "` + completionCommands + `" -- "$cur") )
   fi
@@ -87,19 +102,29 @@ func zshCompletion() string {
 	return `# Add to ~/.zshrc: eval "$(mestrion completion zsh)"
 #compdef mestrion msn
 _mestrion() {
-  local sub="" prev="${words[CURRENT-1]}" i cur="${words[CURRENT]}" flags
+  local sub="" ssub="" prev="${words[CURRENT-1]}" i j cur="${words[CURRENT]}" flags
   local -a agents=(` + completionAgents + `)
   local -a commands=(` + completionCommands + `)
+  local -a sessioncommands=(` + completionSessionsCommands + `)
   for ((i=2; i<CURRENT; i++)); do
     case "${words[i]}" in
       backup|bk) sub="backup"; break ;;
       restore|rs) sub="restore"; break ;;
       migrate) sub="migrate"; break ;;
+      sessions)
+        sub="sessions"
+        for ((j=i+1; j<CURRENT; j++)); do
+          case "${words[j]}" in
+            list|search|export) ssub="${words[j]}"; break ;;
+          esac
+        done
+        break ;;
     esac
   done
   case "$prev" in
     --agent|-a|--agents) compadd -- $agents; return ;;
-    -o|--identity|--recipient) _files; return ;;
+    -o|--identity|--recipient|--archive) _files; return ;;
+    --format) compadd -- md json; return ;;
     --list)
       if [[ "$sub" == "backup" ]]; then
         _files
@@ -117,9 +142,12 @@ _mestrion() {
       backup) flags="` + completionBackupFlags + `" ;;
       restore) flags="` + completionRestoreFlags + `" ;;
       migrate) flags="` + completionMigrateFlags + `" ;;
+      sessions) flags="` + completionSessionsFlags + `" ;;
       *) flags="` + completionFlags + `" ;;
     esac
     compadd -- ${=flags}
+  elif [[ "$sub" == "sessions" && -z "$ssub" ]]; then
+    compadd -- $sessioncommands
   elif [[ -z "$sub" ]]; then
     compadd -- $commands
   fi
@@ -139,9 +167,9 @@ func fishCompletion() string {
 			continue
 		}
 		if strings.HasPrefix(option, "--") {
-			fmt.Fprintf(&b, "complete -c mestrion -c msn -f -n 'not __fish_seen_subcommand_from backup bk restore rs migrate' -l %q\n", strings.TrimPrefix(option, "--"))
+			fmt.Fprintf(&b, "complete -c mestrion -c msn -f -n 'not __fish_seen_subcommand_from backup bk restore rs migrate sessions' -l %q\n", strings.TrimPrefix(option, "--"))
 		} else {
-			fmt.Fprintf(&b, "complete -c mestrion -c msn -f -n 'not __fish_seen_subcommand_from backup bk restore rs migrate' -s %q\n", strings.TrimPrefix(option, "-"))
+			fmt.Fprintf(&b, "complete -c mestrion -c msn -f -n 'not __fish_seen_subcommand_from backup bk restore rs migrate sessions' -s %q\n", strings.TrimPrefix(option, "-"))
 		}
 	}
 	fmt.Fprintf(&b, "complete -c mestrion -c msn -f -n '__fish_seen_argument -l agent -s a' -a '%s'\n", completionAgents)
@@ -190,6 +218,18 @@ func fishCompletion() string {
 	} {
 		write(migrateCond, line)
 	}
+	sessionsCond := "'__fish_seen_subcommand_from sessions'"
+	write("'__fish_seen_subcommand_from sessions; and not __fish_seen_subcommand_from list search export'", "-a '"+completionSessionsCommands+"'")
+	for _, line := range []string{
+		"-l agent " + agentsArg,
+		"-l archive -r -F",
+		"-l identity -r -F",
+		"-l json",
+		"-l format -r -a 'md json'",
+		"-s h -l help",
+	} {
+		write(sessionsCond, line)
+	}
 	return b.String()
 }
 
@@ -205,14 +245,19 @@ $mestrionCompleter = {
       { $_ -in @('backup', 'bk') } { $sub = 'backup'; break }
       { $_ -in @('restore', 'rs') } { $sub = 'restore'; break }
       'migrate' { $sub = 'migrate'; break }
+      'sessions' { $sub = 'sessions'; break }
     }
     if ($sub) { break }
   }
   $values = @()
   if ($previous -in @('--agent', '-a', '--agents')) {
     $values = '` + completionAgents + `'.Split(' ')
-  } elseif (($sub -eq 'backup' -and $previous -eq '--list') -or $previous -in @('-o', '--identity', '--recipient') -or ($sub -eq 'restore' -and -not $wordToComplete.StartsWith('-'))) {
+  } elseif (($sub -eq 'backup' -and $previous -eq '--list') -or $previous -in @('-o', '--identity', '--recipient', '--archive') -or ($sub -eq 'restore' -and -not $wordToComplete.StartsWith('-'))) {
     $values = Get-ChildItem -Path "$wordToComplete*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+  } elseif ($previous -eq '--format') {
+    $values = @('md', 'json')
+  } elseif ($sub -eq 'sessions' -and $previous -eq 'sessions' -and -not $wordToComplete.StartsWith('-')) {
+    $values = '` + completionSessionsCommands + `'.Split(' ')
   } elseif ($previous -eq '--dest') {
     $values = Get-ChildItem -Path "$wordToComplete*" -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
   } elseif ($wordToComplete.StartsWith('-')) {
@@ -222,6 +267,8 @@ $mestrionCompleter = {
       $values = '` + completionRestoreFlags + `'.Split(' ')
     } elseif ($sub -eq 'migrate') {
       $values = '` + completionMigrateFlags + `'.Split(' ')
+    } elseif ($sub -eq 'sessions') {
+      $values = '` + completionSessionsFlags + `'.Split(' ')
     } else {
       $values = '` + completionFlags + `'.Split(' ')
     }
