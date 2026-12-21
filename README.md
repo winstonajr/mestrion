@@ -27,7 +27,7 @@ msn bk
 msn rs mestrion-backup-YYYYMMDD-HHMMSS.tar.gz
 ```
 
-The short commands are aliases: `msn bk` is `mestrion backup`, and `msn rs` is `mestrion restore`. The installer verifies SHA-256 and skips the `msn` symlink if that command already exists on `PATH`.
+The short commands are aliases: `msn bk` is `mestrion backup`, and `msn rs` is `mestrion restore`. The installer verifies SHA-256 and skips the `msn` symlink if that command already exists on `PATH`. To move a backup to another machine in one step, run `mestrion migrate user@host`; it checks the remote destination with a dry run, asks for confirmation, and restores over SSH. You can also stream directly with `mestrion backup -o - | mestrion restore -`.
 
 ## Setup
 
@@ -84,6 +84,7 @@ Demo sources and generated GIFs live in [`docs/media/`](docs/media/).
 | Backup | `msn bk` | `mestrion backup` |
 | Restore | `msn rs <archive>` | `mestrion restore <archive>` |
 | Verify archive | `msn verify <archive>` | `mestrion verify <archive>` |
+| Migrate to a host | — | `mestrion migrate user@host` |
 | Agent diagnostics | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
 | Codex | `msn cx` | `mestrion --agent codex` |
@@ -139,7 +140,7 @@ The TUI checks GitHub in the background at startup and automatically downloads a
 
 See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings and completion](docs/keybindings.md), [troubleshooting](docs/troubleshooting.md), and [security and privacy](docs/security.md).
 
-**Security summary:** Mestrion writes archives locally with mode `0600`; authentication files are omitted unless `--include-auth` is requested. Mestrion does not upload archives or contact agent providers for backup/restore. Restore validates archive paths and symlink targets before writing. If you opt into context transfer during an agent switch, the exact previewed summary is sent to the newly selected agent provider and may contain sensitive details.
+**Security summary:** Mestrion writes archives locally with mode `0600`; authentication files are omitted unless `--include-auth` is requested. Mestrion does not upload archives or contact agent providers for backup/restore unless you explicitly run `mestrion migrate`, which transfers a staging archive over SSH to the host you name. Restore validates archive paths and symlink targets before writing and rolls back partial extraction failures. If you opt into context transfer during an agent switch, the exact previewed summary is sent to the newly selected agent provider and may contain sensitive details.
 
 ## Community and support
 
