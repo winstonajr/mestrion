@@ -73,7 +73,7 @@ func TestSessionsListCommandJSONAndHuman(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sessions list: %v", err)
 	}
-	for _, want := range []string{"AGENT", "claude", "codex", "claude-1", "Debug deploy pipeline", "2026-01-02T10:04:00Z", ".claude/projects"} {
+	for _, want := range []string{"AGENT", "claude", "codex", "claude-1", "Debug deploy pipeline", "2026-01-02T10:04:00Z", "claude-1.jsonl"} {
 		if !strings.Contains(human, want) {
 			t.Errorf("human list missing %q:\n%s", want, human)
 		}
