@@ -199,6 +199,69 @@ func TestBackupAndRestoreWithAgeRecipient(t *testing.T) {
 	}
 }
 
+func TestRestoreMergeAndBackupFlags(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, ".claude", "settings.json"), `{"model":"archive"}`)
+	write(filepath.Join(home, ".claude", "projects", "demo", "session.jsonl"), `{"type":"user"}`+"\n")
+	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
+	if err := Run(context.Background(), []string{"backup", "--agents=claude", "-o", archive}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("backup command: %v", err)
+	}
+	dest := t.TempDir()
+	existing := filepath.Join(dest, ".claude", "settings.json")
+	write(existing, "keep existing")
+
+	var out, errOut bytes.Buffer
+	if err := Run(context.Background(), []string{"restore", "--agents=claude", "--dest", dest, archive}, &out, &errOut); err == nil {
+		t.Fatal("restore without merge should report conflicts")
+	}
+	out.Reset()
+	if err := Run(context.Background(), []string{"restore", "--agents=claude", "--dest", dest, "--merge", "keep-existing", archive}, &out, &errOut); err != nil {
+		t.Fatalf("merge keep-existing: %v", err)
+	}
+	if !strings.Contains(out.String(), "kept: .claude/settings.json") || !strings.Contains(out.String(), "Merge summary: 1 kept") {
+		t.Fatalf("keep-existing output = %q", out.String())
+	}
+	if got, err := os.ReadFile(existing); err != nil || string(got) != "keep existing" {
+		t.Fatalf("kept settings = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, ".claude", "projects", "demo", "session.jsonl")); err != nil {
+		t.Fatalf("missing file was not restored: %v", err)
+	}
+
+	out.Reset()
+	if err := Run(context.Background(), []string{"restore", "--agents=claude", "--dest", dest, "--merge", "prefer-archive", "--backup-existing", archive}, &out, &errOut); err != nil {
+		t.Fatalf("merge prefer-archive with backup: %v", err)
+	}
+	if !strings.Contains(out.String(), "replaced: .claude/settings.json") ||
+		!strings.Contains(out.String(), "backed up: .claude/settings.json") ||
+		!strings.Contains(out.String(), "Existing paths backed up to") {
+		t.Fatalf("prefer-archive output = %q", out.String())
+	}
+	if got, err := os.ReadFile(existing); err != nil || string(got) != `{"model":"archive"}` {
+		t.Fatalf("replaced settings = %q, %v", got, err)
+	}
+
+	if err := Run(context.Background(), []string{"restore", "--agents=claude", "--dest", dest, "--merge", "invalid", archive}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "unknown merge strategy") {
+		t.Fatalf("invalid merge error = %v", err)
+	}
+	if err := Run(context.Background(), []string{"restore", "--agents=claude", "--dest", dest, "--merge", "keep-existing", "--force", archive}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+		t.Fatalf("merge+force error = %v", err)
+	}
+}
+
 func TestVerifyCommandReportsOKAndCorruption(t *testing.T) {
 	t.Setenv("MESTRION_LANG", "en")
 	home := t.TempDir()

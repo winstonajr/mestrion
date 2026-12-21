@@ -26,6 +26,10 @@ Excluded: `.tmp`, `cache`, `ipc`, `log`, `logs`, `logs_2.sqlite*`, `models_cache
 
 Authentication file: `~/.codex/auth.json` is excluded unless `--include-auth` is passed.
 
+## Session inspection
+
+`mestrion sessions list`, `search`, and `export` read `~/.codex/sessions/**/*.jsonl` and `~/.codex/archived_sessions/**/*.jsonl` (or the same entries inside a backup archive) without modifying them. Tool calls, reasoning, and non-message events are omitted; see [sessions](../sessions.md#per-agent-support-and-limitations).
+
 ## Known limitations
 
 - SQLite databases are copied through `sqlite3` online backup when `sqlite3` is installed. Without it, Mestrion copies the raw database and reports a warning; a running Codex session may produce an inconsistent copy.

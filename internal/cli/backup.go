@@ -260,13 +260,15 @@ func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Write
 	var (
 		dest       = fs.String("dest", "", i18n.T("destination directory (default: user home)", "diretório de destino (padrão: home do usuário)"))
 		force      = fs.Bool("force", false, i18n.T("overwrite files that already exist at the destination", "sobrescreve arquivos que já existem no destino"))
+		merge      = fs.String("merge", "", i18n.T("merge existing paths: keep-existing, keep-newer or prefer-archive", "mescla caminhos existentes: keep-existing, keep-newer ou prefer-archive"))
+		backupOld  = fs.Bool("backup-existing", false, i18n.T("move overwritten paths into ~/.mestrion/restore-backups/<timestamp>", "move caminhos sobrescritos para ~/.mestrion/restore-backups/<timestamp>"))
 		dryRun     = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
 		identity   = fs.String("identity", "", i18n.T("age identity file for decrypting recipient-encrypted backups", "arquivo de identidade age para descriptografar backups com destinatário"))
 		agentsFlag = fs.String("agents", "all", i18n.T("comma-separated agents to restore (default: all)", "agentes a restaurar, separados por vírgula (padrão: todos)"))
 	)
 	var usageErr error
 	fs.Usage = func() {
-		_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz[.age]>\n\nRestores configuration, skills and session history from a backup. Use --agents to select profiles; shared skills are included with a selection. Encrypted age backups prompt for a passphrase; use --identity for recipient-encrypted backups.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz[.age]>\n\nRestaura configurações, skills e históricos de sessão de um backup. Use --agents para escolher perfis; skills compartilhadas são incluídas junto com a seleção. Backups age criptografados pedem uma senha; use --identity para backups criptografados para destinatário.\n\nOpções:\n"))
+		_, usageErr = fmt.Fprint(stderr, i18n.T("Usage: ", "Uso: "), commandName(), i18n.T(" restore [options] <file.tar.gz[.age]>\n\nRestores configuration, skills and session history from a backup. Use --agents to select profiles; shared skills are included with a selection. Existing paths conflict unless --force or --merge is set; --merge chooses keep-existing, keep-newer or prefer-archive. --backup-existing moves overwritten paths into ~/.mestrion/restore-backups/<timestamp>. Encrypted age backups prompt for a passphrase; use --identity for recipient-encrypted backups.\n\nOptions:\n", " restore [opções] <arquivo.tar.gz[.age]>\n\nRestaura configurações, skills e históricos de sessão de um backup. Use --agents para escolher perfis; skills compartilhadas são incluídas junto com a seleção. Caminhos existentes geram conflito a menos que --force ou --merge seja usado; --merge escolhe keep-existing, keep-newer ou prefer-archive. --backup-existing move caminhos sobrescritos para ~/.mestrion/restore-backups/<timestamp>. Backups age criptografados pedem uma senha; use --identity para backups criptografados para destinatário.\n\nOpções:\n"))
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -318,14 +320,16 @@ func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Write
 	}
 
 	res, err := backup.Restore(backup.RestoreOptions{
-		Archive:       archive,
-		Home:          home,
-		Agents:        profiles,
-		IncludeShared: includeShared,
-		Force:         *force,
-		DryRun:        *dryRun,
-		Identities:    identities,
-		Progress:      progress,
+		Archive:        archive,
+		Home:           home,
+		Agents:         profiles,
+		IncludeShared:  includeShared,
+		Force:          *force,
+		Merge:          *merge,
+		BackupExisting: *backupOld,
+		DryRun:         *dryRun,
+		Identities:     identities,
+		Progress:       progress,
 	})
 	var conflictOutputErr error
 	if len(res.Conflicts) > 0 {
@@ -372,6 +376,9 @@ func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Write
 	if err := writeOutputLine(stdout, i18n.F("Summary: %d files, %d symlinks, %s; %d conflict(s).",
 		"Resumo: %d arquivos, %d symlinks, %s; %d conflito(s).",
 		res.Files, res.Symlinks, humanBytes(res.Bytes), len(res.Conflicts))); err != nil {
+		return err
+	}
+	if err := writeRestorePathGroups(stdout, res, *dryRun); err != nil {
 		return err
 	}
 	if !res.Manifest.IncludeAuth {
@@ -421,6 +428,51 @@ func spoolArchiveInput(input io.Reader) (path string, cleanup func() error, retE
 		}
 		return nil
 	}, nil
+}
+
+func writeRestorePathGroups(stdout io.Writer, res backup.RestoreResult, dryRun bool) error {
+	groups := []struct {
+		paths []string
+		label string
+	}{
+		{res.Kept, i18n.T("kept", "mantido")},
+		{res.Replaced, i18n.T("replaced", "substituído")},
+		{res.BackedUp, i18n.T("backed up", "salvo em backup")},
+	}
+	if dryRun {
+		for i := range groups {
+			groups[i].label = i18n.T("would keep", "manteria")
+		}
+		groups[1].label = i18n.T("would replace", "substituiria")
+		groups[2].label = i18n.T("would back up", "salvaria em backup")
+	}
+	const maxPaths = 8
+	for _, group := range groups {
+		for i, item := range group.paths {
+			if i == maxPaths {
+				if err := writeOutputLine(stdout, i18n.F("  ... and %d more %s path(s)", "  ... e mais %d caminho(s) %s", len(group.paths)-i, group.label)); err != nil {
+					return err
+				}
+				break
+			}
+			if err := writeOutputLine(stdout, fmt.Sprintf("  %s: %s", group.label, item)); err != nil {
+				return err
+			}
+		}
+	}
+	if res.BackupDir != "" {
+		if err := writeOutputLine(stdout, i18n.F("Existing paths backed up to %s", "Caminhos existentes salvos em backup em %s", res.BackupDir)); err != nil {
+			return err
+		}
+	}
+	if len(res.Kept)+len(res.Replaced)+len(res.BackedUp) > 0 {
+		if err := writeOutputLine(stdout, i18n.F("Merge summary: %d kept, %d replaced, %d backed up.",
+			"Resumo da mesclagem: %d mantido(s), %d substituído(s), %d salvo(s) em backup.",
+			len(res.Kept), len(res.Replaced), len(res.BackedUp))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func runVerify(args []string, stdout, stderr io.Writer) error {

@@ -51,7 +51,8 @@ Para adicionar outro agente compatível com ACP, defina um perfil em `~/.config/
 ## O que o Mestrion faz
 
 - **Backup e restauração portáteis:** arquiva configurações, skills, MCPs e histórico de sessões dos agentes suportados.
-- **Migração mais segura:** exclui credenciais por padrão, cria snapshots dos bancos SQLite suportados, remove credenciais das tabelas do OpenCode, valida caminhos e symlinks e não sobrescreve sem `--force`.
+- **Migração mais segura:** exclui credenciais por padrão, cria snapshots dos bancos SQLite suportados, remove credenciais das tabelas do OpenCode, valida caminhos e symlinks e não sobrescreve sem `--force` ou `--merge`; `--backup-existing` preserva arquivos substituídos em um diretório de backup com data e hora.
+- **Busca e exportação de sessões:** `mestrion sessions list`, `search` e `export` leem transcrições do Claude Code e do Codex localmente ou de um arquivo de backup sem modificá-las; veja [sessões](docs/sessions.md).
 - **Uma interface para cinco agentes ACP:** Claude Code, Codex, Gemini/Antigravity, OpenCode e GitHub Copilot.
 - **Skills e presets:** descobre os diretórios de skills dos agentes e reutiliza seleções com presets.
 
@@ -84,6 +85,8 @@ Fontes das demos e GIFs gerados ficam em [`docs/media/`](docs/media/).
 | Backup | `msn bk` | `mestrion backup` |
 | Restauração | `msn rs <arquivo>` | `mestrion restore <arquivo>` |
 | Verificar arquivo | `msn verify <arquivo>` | `mestrion verify <arquivo>` |
+| Listar sessões | — | `mestrion sessions list` |
+| Exportar uma sessão | — | `mestrion sessions export <id>` |
 | Migrar para um host | — | `mestrion migrate usuário@host` |
 | Diagnóstico dos agentes | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
@@ -138,7 +141,7 @@ Ao iniciar, a TUI verifica o GitHub em segundo plano e baixa e instala automatic
 
 ## Detalhes e segurança
 
-Consulte [backup e restauração](docs/backup.md), [skills](docs/skills.md), [atalhos e completion](docs/keybindings.md), [solução de problemas](docs/troubleshooting.pt-BR.md) e [segurança e privacidade](docs/security.md).
+Consulte [backup e restauração](docs/backup.md), [sessões](docs/sessions.md), [skills](docs/skills.md), [atalhos e completion](docs/keybindings.md), [solução de problemas](docs/troubleshooting.pt-BR.md) e [segurança e privacidade](docs/security.md).
 
 Arquivos no formato `mestrion-backup/v2` incluem hashes SHA-256 por arquivo e podem ser validados com `mestrion verify`. Arquivos no formato `mestrion-backup/v1`, inclusive os criados por versões anteriores como a v0.6.1, continuam compatíveis para inspeção, verificação e restauração. O campo da versão do Mestrion no manifesto é apenas informativo; formatos incompatíveis no futuro usarão um novo identificador. Os testes de restauração e caminhos são executados no Linux, macOS e Windows; veja a [política de compatibilidade](docs/backup.md#backup-format-compatibility).
 

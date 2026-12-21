@@ -51,7 +51,8 @@ To add another ACP-compatible agent, define a custom profile in `~/.config/mestr
 ## What it does
 
 - **Portable backup and restore:** archives configuration, skills, MCP setup, and session history for supported agents.
-- **Safer migration:** excludes credentials by default, snapshots supported SQLite databases, scrubs OpenCode credential tables, validates archive paths and symlinks, and refuses overwrites unless `--force` is given.
+- **Safer migration:** excludes credentials by default, snapshots supported SQLite databases, scrubs OpenCode credential tables, validates archive paths and symlinks, and refuses overwrites unless `--force` or `--merge` is chosen; `--backup-existing` preserves replaced files in a timestamped backup directory.
+- **Session search and export:** `mestrion sessions list`, `search`, and `export` read Claude Code and Codex transcripts locally or from an archive without modifying them; see [sessions](docs/sessions.md).
 - **One interface for five ACP agents:** Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot.
 - **Skills and presets:** discovers agent skill roots and reuses selected skills with presets.
 
@@ -84,6 +85,8 @@ Demo sources and generated GIFs live in [`docs/media/`](docs/media/).
 | Backup | `msn bk` | `mestrion backup` |
 | Restore | `msn rs <archive>` | `mestrion restore <archive>` |
 | Verify archive | `msn verify <archive>` | `mestrion verify <archive>` |
+| List sessions | — | `mestrion sessions list` |
+| Export a session | — | `mestrion sessions export <id>` |
 | Migrate to a host | — | `mestrion migrate user@host` |
 | Agent diagnostics | `msn doctor --acp` | `mestrion doctor --acp` |
 | Claude Code | `msn cc` | `mestrion --agent claude` |
@@ -138,7 +141,7 @@ The TUI checks GitHub in the background at startup and automatically downloads a
 
 ## Backup details and safety
 
-See [backup and restore](docs/backup.md), [skills](docs/skills.md), [keybindings and completion](docs/keybindings.md), [troubleshooting](docs/troubleshooting.md), and [security and privacy](docs/security.md).
+See [backup and restore](docs/backup.md), [sessions](docs/sessions.md), [skills](docs/skills.md), [keybindings and completion](docs/keybindings.md), [troubleshooting](docs/troubleshooting.md), and [security and privacy](docs/security.md).
 
 **Security summary:** Mestrion writes archives locally with mode `0600`; authentication files are omitted unless `--include-auth` is requested. Mestrion does not upload archives or contact agent providers for backup/restore unless you explicitly run `mestrion migrate`, which transfers a staging archive over SSH to the host you name. Restore validates archive paths and symlink targets before writing and rolls back partial extraction failures. If you opt into context transfer during an agent switch, the exact previewed summary is sent to the newly selected agent provider and may contain sensitive details.
 
