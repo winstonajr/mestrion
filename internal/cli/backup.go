@@ -28,6 +28,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		encrypt     = fs.Bool("encrypt", false, i18n.T("encrypt the archive with an age passphrase", "criptografa o arquivo com uma senha age"))
 		recipient   = fs.String("recipient", "", i18n.T("encrypt for an age public recipient (implies --encrypt)", "criptografa para um destinatário age público (implica --encrypt)"))
 		force       = fs.Bool("force", false, i18n.T("overwrite the output file if it already exists", "sobrescreve o arquivo de saída se já existir"))
+		jobs        = fs.Int("jobs", 1, i18n.T("number of concurrent file hash workers", "número de processos simultâneos para calcular hashes"))
 	)
 	var usageErr error
 	fs.Usage = func() {
@@ -35,8 +36,8 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 			"Usage: ",
 			"Uso: ",
 		), commandName(), i18n.T(
-			" backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\nUse --list <archive> to inspect an existing archive without extracting it.\n\nOptions:\n",
-			" backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\nUse --list <arquivo> para inspecionar um arquivo existente sem extraí-lo.\n\nOpções:\n",
+			" backup [options]\n\nCreates an archive with the agents' configuration, skills, MCP setup and full session history.\nUse --list <archive> to inspect an existing archive without extracting it.\nUse --jobs to set concurrent hashing workers (default: 1).\n\nOptions:\n",
+			" backup [opções]\n\nCria um arquivo com configurações, skills, MCPs e todo o histórico de sessões dos agentes.\nUse --list <arquivo> para inspecionar um arquivo existente sem extraí-lo.\nUse --jobs para definir processos simultâneos de cálculo de hash (padrão: 1).\n\nOpções:\n",
 		))
 		fs.PrintDefaults()
 	}
@@ -48,6 +49,9 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf(i18n.T("unexpected argument: %q (use -o to choose the output file)", "argumento inesperado: %q (use -o para escolher o arquivo de saída)"), fs.Arg(0))
+	}
+	if *jobs < 1 {
+		return errors.New(i18n.T("--jobs must be at least 1", "--jobs deve ser pelo menos 1"))
 	}
 	if *listFile != "" {
 		return listBackup(*listFile, stdout)
@@ -128,6 +132,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		Output:        out,
 		Writer:        stdout,
 		Force:         *force,
+		Jobs:          *jobs,
 		Progress:      progress,
 	})
 	const maxWarnings = 10
@@ -694,6 +699,7 @@ func terminalProgress(out io.Writer) (func(done, total int) error, error) {
 	if info.Mode()&os.ModeCharDevice == 0 {
 		return nil, nil
 	}
+	started := time.Now()
 	return func(done, total int) error {
 		if total <= 0 {
 			return nil
@@ -701,8 +707,14 @@ func terminalProgress(out io.Writer) (func(done, total int) error, error) {
 		const width = 24
 		filled := done * width / total
 		bar := strings.Repeat("#", filled) + strings.Repeat("-", width-filled)
-		if _, err := fmt.Fprintf(file, "\r%s [%s] %d/%d",
-			i18n.T("Progress", "Progresso"), bar, done, total); err != nil {
+		suffix := ""
+		if elapsed := time.Since(started); elapsed > 0 {
+			rate := float64(done) / elapsed.Seconds()
+			remaining := time.Duration(float64(total-done) / rate * float64(time.Second))
+			suffix = fmt.Sprintf(" %.1f %s ETA %s", rate, i18n.T("files/s", "arquivos/s"), remaining.Round(time.Second))
+		}
+		if _, err := fmt.Fprintf(file, "\r%s [%s] %d/%d%s",
+			i18n.T("Progress", "Progresso"), bar, done, total, suffix); err != nil {
 			return err
 		}
 		if done == total {

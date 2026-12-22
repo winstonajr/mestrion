@@ -33,7 +33,7 @@ mestrion migrate --agents claude --yes user@host
 
 To inspect sessions without restoring the archive, use `mestrion sessions list --archive <archive>`, `sessions search <query> --archive <archive>`, and `sessions export <id> --archive <archive>`. See [sessions](sessions.md) for supported formats and per-agent limitations.
 
-Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-separated agents (default `all`), `--include-auth` includes supported authentication files, and `--force` replaces an existing output archive. Custom ACP profiles can declare additional backup and authentication paths; see [custom agents](custom-agents.md).
+Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-separated agents (default `all`), `--include-auth` includes supported authentication files, `--jobs <n>` sets concurrent file hash workers (default `1`; output is unchanged), and `--force` replaces an existing output archive. Progress output reports throughput and an estimated time remaining. See [performance](performance.md) for benchmarks. Custom ACP profiles can declare additional backup and authentication paths; see [custom agents](custom-agents.md).
 
 `--encrypt` uses an age passphrase prompted twice without echo; `--recipient` encrypts to an age public recipient and implies encryption. Restore detects age archives and prompts for the passphrase, or accepts an age identity file with `--identity`. Protect the passphrase or identity separately from the archive. `--include-auth` emits a warning; encryption is strongly recommended when authentication data is included.
 

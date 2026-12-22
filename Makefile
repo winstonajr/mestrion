@@ -18,7 +18,7 @@ LDFLAGS := -s -w \
 COVERAGE := coverage.out
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-fakeagent demos run install uninstall test test-race coverage vet fmt fmt-check lint tidy tidy-check check clean
+.PHONY: help build build-fakeagent demos run install uninstall test test-race coverage coverage-check bench-backup vet fmt fmt-check lint tidy tidy-check check clean
 
 help: ## Lista os targets disponíveis
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,6 +77,13 @@ coverage: ## Gera relatório de cobertura em coverage.html
 	$(GO) test -coverprofile=$(COVERAGE) ./...
 	$(GO) tool cover -func=$(COVERAGE)
 	$(GO) tool cover -html=$(COVERAGE) -o coverage.html
+
+coverage-check: ## Falha se a cobertura total ficar abaixo do piso de 65%
+	$(GO) test -coverprofile=$(COVERAGE) ./...
+	python3 .github/scripts/check-coverage.py $(COVERAGE) --minimum 65
+
+bench-backup: ## Roda benchmarks de backup e verificação de arquivos
+	$(GO) test -run='^$$' -bench=. -benchmem ./internal/backup
 
 vet: ## Roda o go vet
 	$(GO) vet ./...

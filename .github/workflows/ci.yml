@@ -51,6 +51,9 @@ jobs:
       - name: Run unit tests with race detector
         run: go test -race -count=1 -coverprofile=coverage.out -covermode=atomic ./...
 
+      - name: Enforce minimum total coverage
+        run: python3 .github/scripts/check-coverage.py coverage.out --minimum 65
+
       - name: Summarize coverage
         run: |
           go tool cover -func=coverage.out | tail -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
