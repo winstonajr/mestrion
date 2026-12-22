@@ -42,6 +42,10 @@ func TestViewsFitCommonTerminalSizes(t *testing.T) {
 
 			m.openAgentPicker(false)
 			assertViewFits(t, m, size.width, size.height)
+			setupProfile := agent.Codex()
+			m.agents.setupProfile = &setupProfile
+			assertViewFits(t, m, size.width, size.height)
+			m.agents.setupProfile = nil
 
 			m.overlay = overlayAgentConfirm
 			m.agents.selected = agent.Codex()

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/winstonajr/mestrion/internal/acp"
 	"github.com/winstonajr/mestrion/internal/agent"
@@ -97,6 +98,58 @@ func TestAgentPickerIncludesCustomProfiles(t *testing.T) {
 	m.openAgentPicker(false)
 	if got := m.agents.profiles[len(m.agents.profiles)-1].ID; got != custom.ID {
 		t.Fatalf("last picker profile = %q, want %q", got, custom.ID)
+	}
+}
+
+func TestUnavailableAgentShowsSetupGuidanceWithoutClosingPicker(t *testing.T) {
+	setTUILanguage(t, "en")
+	profile := agent.Codex()
+	t.Setenv("PATH", t.TempDir())
+	m := New(agent.Claude(), nil, Options{}, nil, nil)
+	m.sessionID = "current-session"
+	m.openAgentPicker(false)
+	m.agents.filter.SetValue(profile.ID)
+	m.refilterAgents()
+
+	m.updateAgentPicker(tea.KeyMsg{Type: tea.KeyEnter})
+
+	if m.overlay != overlayAgents || m.agents.setupProfile == nil {
+		t.Fatalf("unavailable selection closed picker or omitted setup guidance: overlay=%d setup=%+v", m.overlay, m.agents.setupProfile)
+	}
+	if m.sessionID != "current-session" || m.profile.ID != "claude" {
+		t.Fatalf("setup guidance changed current session or agent: session=%q profile=%q", m.sessionID, m.profile.ID)
+	}
+	view := m.viewAgentPicker(100, 20)
+	for _, want := range []string{profile.InstallCommand, profile.DocsURL, profile.LoginHint, "not run by Mestrion"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("setup view missing %q:\n%s", want, view)
+		}
+	}
+
+	m.updateAgentPicker(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.overlay != overlayAgents || m.agents.setupProfile != nil {
+		t.Fatalf("Escape did not return to the agent list: overlay=%d setup=%+v", m.overlay, m.agents.setupProfile)
+	}
+}
+
+func TestUnavailableAgentSetupFallbackAndPortugueseStrings(t *testing.T) {
+	setTUILanguage(t, "pt-BR")
+	profile := agent.Profile{ID: "custom", Name: "Custom agent", Bin: "missing-agent"}
+	t.Setenv("PATH", t.TempDir())
+	m := New(agent.Claude(), nil, Options{CustomProfiles: []agent.Profile{profile}}, nil, nil)
+	m.openAgentPicker(false)
+	m.agents.filter.SetValue(profile.ID)
+	m.refilterAgents()
+	m.updateAgentPicker(tea.KeyMsg{Type: tea.KeyEnter})
+
+	view := ansi.Strip(m.viewAgentPicker(50, 20))
+	for _, want := range []string{"Configurar Custom agent", "Consulte a documentação", "voltar à lista"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("Portuguese fallback missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Documentation:") || strings.Contains(view, "Login:") {
+		t.Errorf("fallback showed empty setup labels:\n%s", view)
 	}
 }
 

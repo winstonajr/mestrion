@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/reflow/wordwrap"
 
@@ -23,9 +24,11 @@ type agentPicker struct {
 	matches      []int
 	cursor       int
 	selected     agent.Profile
+	setupProfile *agent.Profile
 	carryContext bool
 	contextText  string
 	scroll       int
+	setupScroll  int
 }
 
 func (m *Model) chooseAgent(profile agent.Profile) {
@@ -51,6 +54,8 @@ func (m *Model) openAgentPicker(afterSwitch bool) {
 	p.profiles = agent.AllWith(m.opts.CustomProfiles)
 	p.cursor = 0
 	p.matches = nil
+	p.setupProfile = nil
+	p.setupScroll = 0
 	p.filter.SetValue("")
 	p.filter.Focus()
 	m.showSessionsAfterSwitch = afterSwitch
@@ -99,6 +104,22 @@ func containsIndex(values []int, target int) bool {
 
 func (m *Model) updateAgentPicker(msg tea.KeyMsg) tea.Cmd {
 	p := &m.agents
+	if p.setupProfile != nil {
+		switch msg.String() {
+		case "esc", "enter":
+			p.setupProfile = nil
+			p.setupScroll = 0
+		case "up", "ctrl+p", "k":
+			p.setupScroll = max(p.setupScroll-1, 0)
+		case "down", "ctrl+n", "j":
+			p.setupScroll++
+		case "pgup":
+			p.setupScroll = max(p.setupScroll-max(m.vp.Height-4, 1), 0)
+		case "pgdown":
+			p.setupScroll += max(m.vp.Height-4, 1)
+		}
+		return nil
+	}
 	switch msg.String() {
 	case "esc":
 		m.closeOverlay()
@@ -126,8 +147,8 @@ func (m *Model) updateAgentPicker(msg tea.KeyMsg) tea.Cmd {
 		}
 		profile := p.profiles[p.cursor]
 		if !profile.Installed() {
-			m.flash(trf("%s is unavailable; install %s and retry.", "%s está indisponível; instale %s e tente novamente.", profile.Name, profile.Bin))
-			m.closeOverlay()
+			p.setupProfile = &profile
+			p.setupScroll = 0
 			return nil
 		}
 		if profile.ID == m.profile.ID {
@@ -325,6 +346,9 @@ func (m *Model) finishAgentSwitch(msg agentStartedMsg) tea.Cmd {
 
 func (m *Model) viewAgentPicker(w, h int) string {
 	p := &m.agents
+	if p.setupProfile != nil {
+		return m.viewAgentSetup(w, h, *p.setupProfile)
+	}
 	inner := panelWidth(w)
 	p.filter.Width = max(inner-4, 1)
 	rows := make([]string, 0, len(p.matches))
@@ -369,6 +393,76 @@ func (m *Model) viewAgentPicker(w, h int) string {
 		content = append(content, help)
 	}
 	return stylePanel.Width(inner + 4).Render(strings.Join(content, "\n"))
+}
+
+func (m *Model) viewAgentSetup(w, h int, profile agent.Profile) string {
+	inner := panelWidth(w)
+	width := max(inner-4, 1)
+	details := []string{}
+	if profile.InstallCommand != "" {
+		details = append(details, ansi.Truncate("  "+styleMuted.Render(tr("Install command (manual; not run by Mestrion):", "Comando de instalação (manual; não executado pelo Mestrion):")), width, "…"))
+		details = appendSetupText(details, profile.InstallCommand, max(width-2, 1))
+	}
+	if profile.DocsURL != "" {
+		details = append(details, ansi.Truncate("  "+styleMuted.Render(tr("Documentation:", "Documentação:")), width, "…"))
+		details = appendSetupText(details, profile.DocsURL, max(width-2, 1))
+	}
+	if profile.LoginHint != "" {
+		details = append(details, ansi.Truncate("  "+styleMuted.Render(tr("Login:", "Login:"))+" "+profile.LoginHint, width, "…"))
+	}
+	if profile.InstallCommand == "" && profile.DocsURL == "" {
+		details = appendSetupText(details, tr("Check the agent documentation and verify its executable is on PATH.", "Consulte a documentação do agente e verifique se o executável está no PATH."), max(width-2, 1))
+	}
+	visible := max(h-4, 1)
+	maxScroll := max(len(details)-visible, 0)
+	p := &m.agents
+	p.setupScroll = min(p.setupScroll, maxScroll)
+	end := min(p.setupScroll+visible, len(details))
+	content := []string{
+		ansi.Truncate("  "+styleTitle.Render(trf("Set up %s", "Configurar %s", profile.Name)), width, "…"),
+	}
+	content = append(content, details[p.setupScroll:end]...)
+	content = append(content, ansi.Truncate("  "+keyHints("↑/↓", tr("scroll", "rolar"), "enter/esc", tr("return to agent list", "voltar à lista de agentes")), width, "…"))
+	if h < 3 {
+		return strings.Join(content[:1], "\n")
+	}
+	return stylePanel.Width(inner + 4).Render(strings.Join(content, "\n"))
+}
+
+func appendSetupText(lines []string, text string, width int) []string {
+	for _, line := range wrapSetupText(text, width) {
+		lines = append(lines, "  "+line)
+	}
+	return lines
+}
+
+func wrapSetupText(text string, width int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		for len([]rune(word)) > width {
+			runes := []rune(word)
+			chunk := string(runes[:width])
+			if line != "" {
+				out = append(out, line)
+				line = ""
+			}
+			out = append(out, chunk)
+			word = string(runes[width:])
+		}
+		if line != "" && lipgloss.Width(line)+1+lipgloss.Width(word) > width {
+			out = append(out, line)
+			line = ""
+		}
+		if line != "" {
+			line += " "
+		}
+		line += word
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
 }
 
 func agentCode(id string) string {
