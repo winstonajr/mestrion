@@ -15,6 +15,7 @@ import (
 
 	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/backup"
+	"github.com/winstonajr/mestrion/internal/i18n"
 )
 
 type failingWriter struct {
@@ -59,6 +60,45 @@ func TestLanguageArgs(t *testing.T) {
 func TestLanguageArgsRequiresValue(t *testing.T) {
 	if _, _, err := languageArgs([]string{"backup", "--lang"}); err == nil {
 		t.Fatal("languageArgs() accepted --lang without a value")
+	}
+	if err := Run(context.Background(), []string{"--lang", "fr", "--help"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "en, pt-BR, es") {
+		t.Fatalf("Run(--lang fr) error = %v, want supported language list", err)
+	}
+}
+
+func TestLanguageSpanishOutput(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+	}{
+		{"flag", []string{"--lang", "es", "--help"}, nil},
+		{"environment", []string{"--help"}, map[string]string{"MESTRION_LANG": "es"}},
+		{"system locale", []string{"--help"}, map[string]string{
+			"MESTRION_LANG": "", "LC_ALL": "", "LC_MESSAGES": "", "LANG": "es_ES.UTF-8",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			if err := i18n.SetOverride(""); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := i18n.SetOverride(""); err != nil {
+					t.Fatal(err)
+				}
+			})
+			var stdout, stderr bytes.Buffer
+			if err := Run(context.Background(), tt.args, &stdout, &stderr); err != nil {
+				t.Fatalf("Run(%v): %v", tt.args, err)
+			}
+			if !strings.Contains(stderr.String(), "Uso: ") {
+				t.Fatalf("Run(%v) stderr = %q, want Spanish usage text", tt.args, stderr.String())
+			}
+		})
 	}
 }
 

@@ -99,7 +99,7 @@ Common TUI keys: `Ctrl+R` resume a session, `Ctrl+N` new session, `Ctrl+K` comma
 
 ## Language
 
-English is the default. Choose Brazilian Portuguese with `--lang pt-BR` or set `MESTRION_LANG=pt-BR`; the system locale is also detected. `--lang` takes precedence.
+English is the default. Choose Brazilian Portuguese with `--lang pt-BR` or `MESTRION_LANG=pt-BR`, or Spanish with `--lang es` or `MESTRION_LANG=es`; the system locale is also detected. `--lang` takes precedence.
 
 ## Install
 

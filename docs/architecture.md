@@ -17,7 +17,7 @@ This document describes the package boundaries, the main data flows, and the ext
 | `internal/tui` | Bubble Tea terminal interface: transcript, prompt composer, model/mode pickers, skills and presets, session resume, permission prompts, agent picker, themes, and update notifications. |
 | `internal/backup` | Creates and restores versioned `tar.gz` archives, computes backups plans, snapshots SQLite databases, handles exclusions and auth scrubbing, supports optional age encryption, and validates restore paths/symlinks. |
 | `internal/skills` | Discovers `SKILL.md` files across workspace/global roots, renders skill blocks into the prompt, and persists named skill presets. |
-| `internal/i18n` | Detects or selects the interface language and resolves inline English/Portuguese message pairs. |
+| `internal/i18n` | Detects or selects the interface language and resolves inline English/Portuguese message pairs plus the Spanish catalog keyed by English literals, with English as the fallback. |
 | `internal/updater` | Fetches GitHub release metadata, selects stable or beta releases, verifies and extracts release assets, detects install sources, replaces the executable, and rolls back failed replacements. |
 | `internal/version` | Build-time version, commit, date, and install-source metadata injected with linker flags. |
 
@@ -110,7 +110,7 @@ Scanning rejects unsupported formats, duplicate file entries, unsupported tar en
 
 - **New agent profile:** implement a profile constructor in `internal/agent` with binary/arguments, install command and docs URL, skill roots, backup entries, auth paths, and normalization behavior; add it to `agent.All` and `Lookup`; cover aliases, launch arguments, normalization, and backup inclusion/exclusion in tests; update both READMEs, agent guides, and `docs/backup.md`.
 - **New backup entry or exclusion:** update the relevant profile's `BackupEntries`/`Skip`/`AuthPaths`, or `SharedBackupEntries` for state shared by multiple agents. Keep default credential exclusion intact.
-- **New localized string:** use the existing `i18n.T`/`F`/`N` helpers or TUI `tr`/`trf` wrappers with English and Portuguese literals. `internal/i18n/i18n_test.go` scans call sites and requires locale pairs for every key. See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-language).
+- **New localized string:** use the existing `i18n.T`/`F`/`N` helpers or TUI `tr`/`trf` wrappers with English and Portuguese literals, and add the English key to the Spanish catalog in `internal/i18n/es.go`. `internal/i18n/i18n_test.go` scans call sites and requires a Spanish entry (and matching locale pairs) for every key. See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-language).
 - **New release asset or updater rule:** keep host, path, size, and checksum validation explicit; add tests for accepted and rejected inputs; update `docs/security.md` and `docs/distribution.md`.
 - **New archive format:** introduce a new format identifier and explicit compatibility path rather than silently changing the meaning of `mestrion-backup/v1` ([ADR 0001](adr/0001-versioned-backup-archive.md)).
 
@@ -119,4 +119,4 @@ Scanning rejects unsupported formats, duplicate file entries, unsupported tar en
 - Mestrion does not proxy model API traffic or call provider APIs directly; the ACP adapter process owns provider communication.
 - Backup and restore do not upload archives or require a server. Encryption is opt-in; the `0600` file mode is not a substitute for encryption at rest.
 - Self-update only replaces standalone release binaries; it does not attempt to take ownership of package-manager or source-built installations.
-- The interface currently supports English (`en`) and Brazilian Portuguese (`pt-BR`); other system locales fall back to English.
+- The interface currently supports English (`en`), Brazilian Portuguese (`pt-BR`), and Spanish (`es`); other system locales fall back to English.
