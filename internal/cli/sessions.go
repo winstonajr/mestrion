@@ -182,6 +182,11 @@ func runSessionsList(args []string, stdout, stderr io.Writer) error {
 	if common.jsonOut {
 		return writeSessionsJSON(stdout, list)
 	}
+	for _, s := range list {
+		if err := writeSessionWarnings(stderr, s.Warnings); err != nil {
+			return err
+		}
+	}
 	if len(list) == 0 {
 		return writeOutputLine(stdout, i18n.T("No sessions found.", "Nenhuma sessão encontrada."))
 	}
@@ -242,6 +247,11 @@ func runSessionsSearch(args []string, stdout, stderr io.Writer) error {
 	}
 	if common.jsonOut {
 		return writeSessionsJSON(stdout, matches)
+	}
+	for _, m := range matches {
+		if err := writeSessionWarnings(stderr, m.Warnings); err != nil {
+			return err
+		}
 	}
 	if len(matches) == 0 {
 		return writeOutputLine(stdout, i18n.T("No matching sessions.", "Nenhuma sessão correspondente."))
@@ -312,6 +322,11 @@ func runSessionsExport(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if format != "json" {
+		if err := writeSessionWarnings(stderr, tr.Warnings); err != nil {
+			return err
+		}
+	}
 	if format == "json" {
 		data, err := sessions.ExportJSON(tr)
 		if err != nil {
@@ -324,6 +339,18 @@ func runSessionsExport(args []string, stdout, stderr io.Writer) error {
 	}
 	if _, err := io.WriteString(stdout, sessions.ExportMarkdown(tr)); err != nil {
 		return fmt.Errorf(i18n.T("sessions: write output: %w", "sessions: gravar saída: %w"), err)
+	}
+	return nil
+}
+
+// writeSessionWarnings surfaces skipped-malformed-record diagnostics (#117)
+// on stderr so stdout stays parseable. Warnings identify the session and line
+// numbers only; the sessions package never includes transcript payloads.
+func writeSessionWarnings(stderr io.Writer, warnings []string) error {
+	for _, w := range warnings {
+		if _, err := fmt.Fprintf(stderr, "%s: %s\n", i18n.T("warning", "aviso"), w); err != nil {
+			return fmt.Errorf(i18n.T("sessions: write warning: %w", "sessions: gravar aviso: %w"), err)
+		}
 	}
 	return nil
 }

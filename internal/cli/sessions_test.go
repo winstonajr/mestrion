@@ -214,3 +214,43 @@ func TestSessionsArchiveAndUsageErrors(t *testing.T) {
 		t.Fatal("unknown sessions command should fail")
 	}
 }
+
+// #117: the CLI surfaces malformed-record warnings on stderr (text mode) and
+// in the warnings field (JSON mode) without leaking payloads.
+func TestSessionsListMalformedWarning(t *testing.T) {
+	home := setupCLISessions(t)
+	path := filepath.Join(home, ".claude", "projects", "-repo", "claude-1.jsonl")
+	writeCLISessionFile(t, path, "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"ok\"}}\nbroken SECRET-PAYLOAD-3\n")
+
+	_, stderr, err := runSessionsCLI("sessions", "list")
+	if err != nil {
+		t.Fatalf("sessions list: %v", err)
+	}
+	if !strings.Contains(stderr, "warning") || !strings.Contains(stderr, "1 malformed") || !strings.Contains(stderr, "lines 2") {
+		t.Errorf("stderr = %q, want malformed-record warning", stderr)
+	}
+	if strings.Contains(stderr, "SECRET-PAYLOAD-3") {
+		t.Errorf("stderr leaked malformed payload: %q", stderr)
+	}
+
+	out, _, err := runSessionsCLI("sessions", "list", "--json")
+	if err != nil {
+		t.Fatalf("sessions list --json: %v", err)
+	}
+	var list []sessions.Session
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		t.Fatalf("decode list JSON: %v\n%s", err, out)
+	}
+	found := false
+	for _, s := range list {
+		if s.ID == "claude-1" {
+			found = len(s.Warnings) == 1 && strings.Contains(s.Warnings[0], "1 malformed")
+		}
+		if len(s.Warnings) == 0 && s.ID != "codex-1" {
+			t.Errorf("clean/unknown session gained warnings: %+v", s)
+		}
+	}
+	if !found {
+		t.Errorf("JSON list missing warnings for damaged session: %+v", list)
+	}
+}

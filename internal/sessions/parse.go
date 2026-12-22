@@ -18,6 +18,10 @@ type parserResult struct {
 	Updated      time.Time
 	MessageCount int
 	Messages     []Message
+	// Malformed counts non-empty lines that failed JSON decoding; MalformedLines
+	// holds their 1-based line numbers (#117). Payloads are never retained.
+	Malformed      int
+	MalformedLines []int
 }
 
 var codexUUIDPattern = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
@@ -49,12 +53,14 @@ func codexIDFromBase(base string) string {
 	return stem
 }
 
-func forEachLine(r io.Reader, fn func([]byte)) error {
+func forEachLine(r io.Reader, fn func(line []byte, lineNo int)) error {
 	br := bufio.NewReader(r)
+	lineNo := 0
 	for {
 		line, err := br.ReadBytes('\n')
+		lineNo++
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
-			fn(trimmed)
+			fn(trimmed, lineNo)
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
@@ -143,9 +149,11 @@ func parseClaude(s source, r io.Reader, keepMessages bool) (parserResult, error)
 	res := parserResult{ID: strings.TrimSuffix(pathBase(s.path), ".jsonl")}
 	var latest time.Time
 	var summaryTitle, firstUser string
-	err := forEachLine(r, func(line []byte) {
+	err := forEachLine(r, func(line []byte, lineNo int) {
 		var entry claudeLine
 		if json.Unmarshal(line, &entry) != nil {
+			res.Malformed++
+			res.MalformedLines = append(res.MalformedLines, lineNo)
 			return
 		}
 		if ts := parseTimestamp(entry.Timestamp); ts.After(latest) {
@@ -249,9 +257,11 @@ func parseCodex(s source, r io.Reader, keepMessages bool) (parserResult, error) 
 		}
 	}
 
-	err := forEachLine(r, func(line []byte) {
+	err := forEachLine(r, func(line []byte, lineNo int) {
 		var env codexEnvelope
 		if json.Unmarshal(line, &env) != nil {
+			res.Malformed++
+			res.MalformedLines = append(res.MalformedLines, lineNo)
 			return
 		}
 		noteTime(env.Timestamp)

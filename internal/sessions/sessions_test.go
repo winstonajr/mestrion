@@ -412,3 +412,67 @@ func TestUnsupportedAgentDirectoriesIgnored(t *testing.T) {
 		t.Fatal("missing session should fail on unsupported formats")
 	}
 }
+
+// #117: malformed lines are counted/reported (with line numbers, never the
+// payload) while surrounding valid records still parse, for both parsers.
+func TestMalformedRecordsReportedWithoutPayload(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "demo", "damaged-claude.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"before\"}}\n"+
+			"not json SECRET-PAYLOAD-1\n"+
+			"{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":\"after\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".codex", "sessions", "damaged-codex.jsonl"),
+		"{\"timestamp\":\"2026-01-02T09:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"codex-damaged\"}}\n"+
+			"{broken SECRET-PAYLOAD-2\n"+
+			"{\"timestamp\":\"2026-01-02T09:01:00Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":\"hello\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "demo", "clean.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"clean\"}}\n")
+
+	list, err := List(Options{Home: home})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byID := map[string]Session{}
+	for _, s := range list {
+		byID[s.ID] = s
+	}
+	for id, wantLines := range map[string]string{
+		"damaged-claude": "lines 2",
+		"codex-damaged":  "lines 2",
+	} {
+		s, ok := byID[id]
+		if !ok {
+			t.Fatalf("session %q missing from %+v", id, list)
+		}
+		if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "1 malformed") || !strings.Contains(s.Warnings[0], wantLines) {
+			t.Errorf("%s warnings = %v, want one diagnostic naming %s", id, s.Warnings, wantLines)
+		}
+		if s.MessageCount != 2 && id == "damaged-claude" {
+			t.Errorf("claude valid records around malformed line lost: %+v", s)
+		}
+		for _, w := range s.Warnings {
+			if strings.Contains(w, "SECRET-PAYLOAD") {
+				t.Errorf("warning leaked malformed payload: %q", w)
+			}
+		}
+	}
+	if clean := byID["clean"]; len(clean.Warnings) != 0 {
+		t.Errorf("valid transcript gained warnings: %v", clean.Warnings)
+	}
+
+	tr, err := Load(Options{Home: home}, "damaged-claude")
+	if err != nil {
+		t.Fatalf("Load damaged: %v", err)
+	}
+	if len(tr.Messages) != 2 || tr.Messages[1].Text != "after" || len(tr.Warnings) != 1 {
+		t.Errorf("loaded damaged transcript = %+v", tr)
+	}
+	data, err := ExportJSON(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "SECRET-PAYLOAD") {
+		t.Errorf("exported JSON leaked malformed payload:\n%s", data)
+	}
+}
