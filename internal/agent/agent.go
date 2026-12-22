@@ -78,10 +78,9 @@ var SharedBackupEntries = []BackupEntry{
 	{Path: ".agents/skills"},
 }
 
-// All returns the built-in profiles ordered from most to least used:
-// Claude Code, Codex, Gemini, OpenCode and GitHub Copilot.
+// All returns the built-in profiles ordered from most to least used.
 func All() []Profile {
-	return []Profile{Claude(), Codex(), Gemini(), OpenCode(), Copilot()}
+	return []Profile{Claude(), Codex(), Gemini(), OpenCode(), Copilot(), Cursor(), Cline()}
 }
 
 // AllWith returns built-in profiles followed by the configured custom profiles.
@@ -157,6 +156,10 @@ func Lookup(id string) (Profile, bool) {
 		return Copilot(), true
 	case "opencode", "oc":
 		return OpenCode(), true
+	case "cursor", "cursor-cli", "cur":
+		return Cursor(), true
+	case "cline", "cl":
+		return Cline(), true
 	}
 	return Profile{}, false
 }

@@ -1,6 +1,6 @@
 # Backup and restore
 
-Mestrion archives state for Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot. Archives are gzip-compressed tar files with a `mestrion-backup/v2` manifest. The v2 manifest records a SHA-256 hash for every regular file, in addition to file counts and byte totals.
+Mestrion archives state for Claude Code, Codex, Gemini/Antigravity, OpenCode, GitHub Copilot, Cursor, and Cline. Archives are gzip-compressed tar files with a `mestrion-backup/v2` manifest. The v2 manifest records a SHA-256 hash for every regular file, in addition to file counts and byte totals.
 
 During creation, each regular file is copied into a private staging snapshot and hashed from those same bytes, so every manifest hash always describes the payload stored in the archive even if an agent rewrites a file mid-backup.
 
@@ -61,6 +61,8 @@ Paths below are relative to the user's home directory.
 | [Gemini](agents/gemini.md) | `~/.gemini/config`, `antigravity-cli` (except `bin`, `log`, `cache`), `antigravity-acp`, settings, project list and history | `oauth_creds.json`, `google_accounts.json` and `acp_token.json` only with `--include-auth` |
 | [OpenCode](agents/opencode.md) | `~/.config/opencode` and `~/.local/share/opencode`, including `opencode.db` and tool output | Logs, shell, snapshots and repos; `auth.json` only with `--include-auth` |
 | [Copilot](agents/copilot.md) | `~/.copilot` configuration, MCP settings, session histories and skills | Logs and lock files |
+| [Cursor](agents/cursor.md) | `~/.cursor` CLI configuration, rules, skills and agent chats | Cache and logs; `auth.json` only with `--include-auth`; OS keychain credentials are not archived |
+| [Cline](agents/cline.md) | `~/.cline` settings, tasks and session history | Logs; `data/secrets.json` only with `--include-auth` |
 | Shared | `~/.agents/skills` and relative symlinks inside archived trees | Symlinks pointing outside the home directory are skipped with a warning |
 
 For setup commands and failure recovery, see [per-agent setup](agents/) and [troubleshooting](troubleshooting.md).
