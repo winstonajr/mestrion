@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -305,6 +306,68 @@ func TestSessionsFromEncryptedArchive(t *testing.T) {
 	}
 	if _, err := Load(Options{Archive: archive, Identities: []age.Identity{identity}}, "codex-1"); err != nil {
 		t.Fatalf("load encrypted archive session: %v", err)
+	}
+}
+
+func TestLoadAmbiguousArchiveSessionID(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "one", "duplicate.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"first\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "two", "duplicate.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"second\"}}\n")
+	archive := filepath.Join(t.TempDir(), "duplicate-sessions.tar.gz")
+	if _, err := backup.Create(backup.Options{
+		Home:   home,
+		Agents: []agent.Profile{agent.Claude()},
+		Output: archive,
+	}); err != nil {
+		t.Fatalf("create archive: %v", err)
+	}
+
+	if _, err := Load(Options{Archive: archive}, "duplicate"); err == nil || !strings.Contains(err.Error(), "ambiguous across claude, claude") {
+		t.Fatalf("Load duplicate archive ID error = %v", err)
+	}
+}
+
+func BenchmarkListSessionsFromLargeArchives(b *testing.B) {
+	for _, count := range []int{8, 64} {
+		b.Run(fmt.Sprintf("%d_sessions", count), func(b *testing.B) {
+			home := b.TempDir()
+			payload := strings.Repeat("x", 128<<10)
+			content := "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"" + payload + "\"}}\n"
+			for i := 0; i < count; i++ {
+				path := filepath.Join(home, ".claude", "projects", "large", fmt.Sprintf("session-%03d.jsonl", i))
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					b.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					b.Fatal(err)
+				}
+			}
+			archive := filepath.Join(b.TempDir(), "large-sessions.tar.gz")
+			if _, err := backup.Create(backup.Options{
+				Home:   home,
+				Agents: []agent.Profile{agent.Claude()},
+				Output: archive,
+			}); err != nil {
+				b.Fatalf("create archive: %v", err)
+			}
+			payload = ""
+			content = ""
+			b.ReportAllocs()
+			b.SetBytes(int64(count * 128 << 10))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				list, err := List(Options{Archive: archive})
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(list) != count {
+					b.Fatalf("List returned %d sessions, want %d", len(list), count)
+				}
+			}
+		})
 	}
 }
 
