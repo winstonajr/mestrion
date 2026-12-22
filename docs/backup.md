@@ -2,6 +2,8 @@
 
 Mestrion archives state for Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot. Archives are gzip-compressed tar files with a `mestrion-backup/v2` manifest. The v2 manifest records a SHA-256 hash for every regular file, in addition to file counts and byte totals.
 
+During creation, each regular file is copied into a private staging snapshot and hashed from those same bytes, so every manifest hash always describes the payload stored in the archive even if an agent rewrites a file mid-backup.
+
 ```bash
 msn bk
 mestrion backup -o old-machine.tar.gz

@@ -1620,3 +1620,41 @@ func TestRestoreMergeEncryptedArchive(t *testing.T) {
 		t.Fatalf("backed up encrypted settings = %q, %v", got, err)
 	}
 }
+
+// #115: a source changed after planning (simulated via the progress callback,
+// which runs while the archive is being written) must not produce an archive
+// whose manifest hashes disagree with the archived bytes.
+func TestCreateHashesMatchArchivedBytesWhenSourceChanges(t *testing.T) {
+	home := t.TempDir()
+	settingsPath := filepath.Join(home, ".claude/settings.json")
+	original := `{"model":"sonnet"}`
+	writeFile(t, settingsPath, original)
+	writeFile(t, filepath.Join(home, ".claude/projects/demo/session.jsonl"), "{}\n")
+
+	archive := filepath.Join(t.TempDir(), "mutating.tar.gz")
+	mutated := false
+	if _, err := Create(Options{
+		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
+		Progress: func(done, total int) error {
+			if !mutated {
+				mutated = true
+				// Same length, different bytes: only a hash/payload mismatch
+				// (not a size error) can betray staging regressions.
+				return os.WriteFile(settingsPath, []byte(`{"model":"opus"  }`), 0o600)
+			}
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if !mutated {
+		t.Fatal("progress callback never ran; mutation not exercised")
+	}
+	if _, err := Verify(archive, nil); err != nil {
+		t.Fatalf("Verify rejected archive created while source changed: %v", err)
+	}
+	_, files := readTar(t, archive)
+	if got := files["files/.claude/settings.json"]; got != original {
+		t.Errorf("archived settings = %q, want staged original %q", got, original)
+	}
+}
