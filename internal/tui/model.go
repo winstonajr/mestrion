@@ -26,6 +26,7 @@ const (
 	overlayAgents
 	overlayAgentConfirm
 	overlayThemes
+	overlayShortcuts
 )
 
 type Options struct {
@@ -89,6 +90,7 @@ type Model struct {
 	pk                      pickerState
 	sessions                sessionState
 	pal                     paletteState
+	shortcutsOffset         int
 	mp                      modelPicker
 	agents                  agentPicker
 	themes                  themePicker

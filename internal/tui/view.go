@@ -235,6 +235,8 @@ func (m *Model) body() string {
 		content = m.viewAgentConfirm(w, h)
 	case overlayThemes:
 		content = m.viewThemePicker(w, h)
+	case overlayShortcuts:
+		content = m.viewShortcuts(w, h)
 	default:
 		if len(m.tr.entries) == 0 {
 			content = lipgloss.Place(w, h, lipgloss.Left, lipgloss.Center, m.welcome(h))
