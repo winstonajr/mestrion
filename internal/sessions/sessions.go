@@ -3,7 +3,6 @@
 package sessions
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,7 +89,6 @@ type source struct {
 	archive string
 	size    int64
 	modTime time.Time
-	data    []byte
 }
 
 func (s source) displayPath() string {
@@ -98,13 +96,6 @@ func (s source) displayPath() string {
 		return s.archive + ":" + s.path
 	}
 	return s.path
-}
-
-func (s source) open() (io.ReadCloser, error) {
-	if s.data != nil {
-		return io.NopCloser(bytes.NewReader(s.data)), nil
-	}
-	return os.Open(s.path)
 }
 
 // Session converts the transcript metadata into a list row.
@@ -147,33 +138,6 @@ func agentSelected(filter []string, id string) bool {
 }
 
 func discover(opts Options) ([]source, error) {
-	if opts.Archive != "" {
-		var sources []source
-		err := backup.WalkFiles(opts.Archive, opts.Identities, func(rel string, modTime time.Time, r io.Reader) error {
-			agentID := agentForRel(rel)
-			if agentID == "" || !agentSelected(opts.Agents, agentID) {
-				return nil
-			}
-			data, err := io.ReadAll(r)
-			if err != nil {
-				return fmt.Errorf(i18n.T("sessions: read %s from archive: %w", "sessions: ler %s do arquivo: %w"), rel, err)
-			}
-			sources = append(sources, source{
-				agent:   agentID,
-				path:    rel,
-				archive: opts.Archive,
-				size:    int64(len(data)),
-				modTime: modTime,
-				data:    data,
-			})
-			return nil
-		})
-		if err != nil {
-			return nil, fmt.Errorf(i18n.T("sessions: read archive %s: %w", "sessions: ler arquivo %s: %w"), opts.Archive, err)
-		}
-		return sources, nil
-	}
-
 	home := opts.Home
 	if home == "" {
 		var err error
@@ -230,8 +194,42 @@ func discover(opts Options) ([]source, error) {
 	return sources, nil
 }
 
+type countingReader struct {
+	reader io.Reader
+	n      int64
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.n += int64(n)
+	return n, err
+}
+
+// walkArchive parses each matching entry before WalkFiles advances its
+// callback-scoped reader, retaining only the transcript result needed by fn.
+func walkArchive(opts Options, keepMessages bool, fn func(Transcript) error) error {
+	err := backup.WalkFiles(opts.Archive, opts.Identities, func(rel string, modTime time.Time, reader io.Reader) error {
+		agentID := agentForRel(rel)
+		if agentID == "" || !agentSelected(opts.Agents, agentID) {
+			return nil
+		}
+		src := source{agent: agentID, path: rel, archive: opts.Archive, modTime: modTime}
+		counted := &countingReader{reader: reader}
+		transcript, err := parseSourceReader(src, counted, keepMessages)
+		if err != nil {
+			return err
+		}
+		transcript.Size = counted.n
+		return fn(transcript)
+	})
+	if err != nil {
+		return fmt.Errorf(i18n.T("sessions: read archive %s: %w", "sessions: ler arquivo %s: %w"), opts.Archive, err)
+	}
+	return nil
+}
+
 func parseSource(s source, keepMessages bool) (tr Transcript, retErr error) {
-	rc, err := s.open()
+	rc, err := os.Open(s.path)
 	if err != nil {
 		return Transcript{}, fmt.Errorf(i18n.T("sessions: open %s: %w", "sessions: abrir %s: %w"), s.displayPath(), err)
 	}
@@ -241,17 +239,26 @@ func parseSource(s source, keepMessages bool) (tr Transcript, retErr error) {
 		}
 	}()
 
+	return parseSourceReader(s, rc, keepMessages)
+}
+
+func parseSourceReader(s source, reader io.Reader, keepMessages bool) (Transcript, error) {
 	var parsed parserResult
 	switch s.agent {
 	case AgentClaude:
-		parsed, err = parseClaude(s, rc, keepMessages)
+		var err error
+		parsed, err = parseClaude(s, reader, keepMessages)
+		if err != nil {
+			return Transcript{}, fmt.Errorf(i18n.T("sessions: read %s: %w", "sessions: ler %s: %w"), s.displayPath(), err)
+		}
 	case AgentCodex:
-		parsed, err = parseCodex(s, rc, keepMessages)
+		var err error
+		parsed, err = parseCodex(s, reader, keepMessages)
+		if err != nil {
+			return Transcript{}, fmt.Errorf(i18n.T("sessions: read %s: %w", "sessions: ler %s: %w"), s.displayPath(), err)
+		}
 	default:
 		return Transcript{}, fmt.Errorf(i18n.T("sessions: unsupported agent %q", "sessions: agente não suportado %q"), s.agent)
-	}
-	if err != nil {
-		return Transcript{}, fmt.Errorf(i18n.T("sessions: read %s: %w", "sessions: ler %s: %w"), s.displayPath(), err)
 	}
 
 	updated := parsed.Updated
@@ -284,6 +291,18 @@ func parseSource(s source, keepMessages bool) (tr Transcript, retErr error) {
 // List returns sessions discovered locally or inside a backup archive,
 // ordered from newest to oldest.
 func List(opts Options) ([]Session, error) {
+	if opts.Archive != "" {
+		out := make([]Session, 0)
+		err := walkArchive(opts, false, func(tr Transcript) error {
+			out = append(out, tr.Session())
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		sortSessions(out)
+		return out, nil
+	}
 	sources, err := discover(opts)
 	if err != nil {
 		return nil, err
@@ -319,6 +338,20 @@ func Search(opts Options, query string) ([]Match, error) {
 	if len(terms) == 0 {
 		return nil, errors.New(i18n.T("sessions: search query cannot be empty", "sessions: a consulta de busca não pode ficar vazia"))
 	}
+	if opts.Archive != "" {
+		matches := make([]Match, 0)
+		err := walkArchive(opts, true, func(tr Transcript) error {
+			if match, ok := matchTranscript(tr, terms); ok {
+				matches = append(matches, match)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		sortMatches(matches)
+		return matches, nil
+	}
 	sources, err := discover(opts)
 	if err != nil {
 		return nil, err
@@ -333,6 +366,11 @@ func Search(opts Options, query string) ([]Match, error) {
 			matches = append(matches, match)
 		}
 	}
+	sortMatches(matches)
+	return matches, nil
+}
+
+func sortMatches(matches []Match) {
 	sort.SliceStable(matches, func(i, j int) bool {
 		if !matches[i].UpdatedAt.Equal(matches[j].UpdatedAt) {
 			return matches[i].UpdatedAt.After(matches[j].UpdatedAt)
@@ -342,7 +380,6 @@ func Search(opts Options, query string) ([]Match, error) {
 		}
 		return matches[i].Agent < matches[j].Agent
 	})
-	return matches, nil
 }
 
 func matchTranscript(tr Transcript, terms []string) (Match, bool) {
@@ -423,6 +460,37 @@ func Load(opts Options, id string) (Transcript, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return Transcript{}, errors.New(i18n.T("sessions: session ID not provided", "sessions: ID da sessão não informado"))
+	}
+	if opts.Archive != "" {
+		var found Transcript
+		var foundCount int
+		var foundAgents []string
+		err := walkArchive(opts, true, func(tr Transcript) error {
+			if tr.ID != id {
+				return nil
+			}
+			foundCount++
+			foundAgents = append(foundAgents, tr.Agent)
+			if foundCount == 1 {
+				found = tr
+			} else {
+				found.Messages = nil
+			}
+			return nil
+		})
+		if err != nil {
+			return Transcript{}, err
+		}
+		switch foundCount {
+		case 0:
+			return Transcript{}, fmt.Errorf(i18n.T("sessions: session %q not found", "sessions: sessão %q não encontrada"), id)
+		case 1:
+			return found, nil
+		default:
+			return Transcript{}, fmt.Errorf(i18n.T("sessions: session ID %q is ambiguous across %s; use --agent or --archive to narrow it",
+				"sessions: o ID de sessão %q é ambíguo entre %s; use --agent ou --archive para restringir"),
+				id, strings.Join(foundAgents, ", "))
+		}
 	}
 	sources, err := discover(opts)
 	if err != nil {
