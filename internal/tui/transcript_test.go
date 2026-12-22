@@ -73,3 +73,94 @@ func TestThoughtCollapsedByDefault(t *testing.T) {
 		t.Errorf("thought hidden when expanded: %q", out)
 	}
 }
+
+// #111: a long transcript renders fully (scrollback preserved), renders
+// incrementally after appends/streaming mutations, and survives resize and
+// visibility toggles.
+func TestLongTranscriptIncrementalRender(t *testing.T) {
+	tr := newTranscript(true)
+	tr.setWidth(80)
+	const n = 5000
+	for i := 0; i < n; i++ {
+		tr.info("entry-marker-" + itoa(i))
+	}
+	out := tr.render()
+	if !strings.Contains(out, "entry-marker-0") || !strings.Contains(out, "entry-marker-4999") {
+		t.Fatal("long transcript render lost entries")
+	}
+	if tr.built != n || tr.dirtyFrom != n {
+		t.Fatalf("after render built=%d dirtyFrom=%d, want both %d", tr.built, tr.dirtyFrom, n)
+	}
+	// Re-render with no changes reuses the joined prefix verbatim.
+	if again := tr.render(); again != out {
+		t.Fatal("unchanged re-render changed output")
+	}
+
+	// Streaming into the tail entry only rebuilds from that entry onward.
+	tr.appendText(kindAgent, "m1", "streamed-tail-text")
+	if tr.dirtyFrom != n {
+		t.Fatalf("streaming append dirtyFrom=%d, want tail index %d", tr.dirtyFrom, n)
+	}
+	tr.appendText(kindAgent, "m1", " more")
+	out = tr.render()
+	if !strings.Contains(out, "streamed-tail-text more") || !strings.Contains(out, "entry-marker-0") {
+		t.Fatal("incremental tail render lost history or new text")
+	}
+
+	// Mutating an old entry (tool update path) rebuilds from that entry but
+	// keeps everything before it.
+	tr.push(&entry{kind: kindTool, id: "t1", title: "run", final: true})
+	_ = tr.render()
+	tool := tr.entries[n+1]
+	tool.status = "failed"
+	tool.output = "boom-output"
+	tool.cache = ""
+	tr.markDirty(tool.index)
+	out = tr.render()
+	if !strings.Contains(out, "boom-output") || !strings.Contains(out, "entry-marker-4999") {
+		t.Fatal("old-entry update lost history")
+	}
+
+	// Thought toggle + resize invalidate everything and still render fully.
+	tr.apply(update(t, `{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"deep thought secret"}}`))
+	tr.finalize()
+	tr.showThought = true
+	tr.invalidate()
+	tr.setWidth(40)
+	out = tr.render()
+	if !strings.Contains(out, "deep thought secret") || !strings.Contains(out, "entry-marker-1234") {
+		t.Fatal("toggle/resize render lost content")
+	}
+	if len(tr.entries) != n+3 {
+		t.Fatalf("entries retained = %d, want full scrollback %d", len(tr.entries), n+3)
+	}
+}
+
+func BenchmarkTranscriptRenderLong(b *testing.B) {
+	tr := newTranscript(true)
+	tr.setWidth(80)
+	for i := 0; i < 20000; i++ {
+		tr.info("bench-entry-" + itoa(i))
+	}
+	_ = tr.render()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		tr.info("bench-tail")
+		_ = tr.render() // one appended entry per refresh: suffix-only rebuild
+	}
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	pos := len(buf)
+	for i > 0 {
+		pos--
+		buf[pos] = byte('0' + i%10)
+		i /= 10
+	}
+	return string(buf[pos:])
+}

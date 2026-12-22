@@ -72,6 +72,7 @@ type Model struct {
 
 	tr                      *transcript
 	vp                      viewport.Model
+	lastContent             string // last string handed to vp.SetContent (#111)
 	input                   textarea.Model
 	ready                   bool
 	width                   int
