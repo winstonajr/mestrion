@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -308,6 +309,69 @@ func TestSessionsFromEncryptedArchive(t *testing.T) {
 	}
 }
 
+func TestLoadAmbiguousArchiveSessionID(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "one", "duplicate.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"first\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "two", "duplicate.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"second\"}}\n")
+	archive := filepath.Join(t.TempDir(), "duplicate-sessions.tar.gz")
+	if _, err := backup.Create(backup.Options{
+		Home:   home,
+		Agents: []agent.Profile{agent.Claude()},
+		Output: archive,
+	}); err != nil {
+		t.Fatalf("create archive: %v", err)
+	}
+
+	if _, err := Load(Options{Archive: archive}, "duplicate"); err == nil || !strings.Contains(err.Error(), "ambiguous across claude, claude") {
+		t.Fatalf("Load duplicate archive ID error = %v", err)
+	}
+}
+
+func BenchmarkListSessionsFromLargeArchives(b *testing.B) {
+	for _, count := range []int{8, 64} {
+		b.Run(fmt.Sprintf("%d_sessions", count), func(b *testing.B) {
+			archive := func() string {
+				home := b.TempDir()
+				payload := strings.Repeat("x", 128<<10)
+				content := "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"" + payload + "\"}}\n"
+				for i := 0; i < count; i++ {
+					path := filepath.Join(home, ".claude", "projects", "large", fmt.Sprintf("session-%03d.jsonl", i))
+					if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+						b.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+						b.Fatal(err)
+					}
+				}
+				archive := filepath.Join(b.TempDir(), "large-sessions.tar.gz")
+				if _, err := backup.Create(backup.Options{
+					Home:   home,
+					Agents: []agent.Profile{agent.Claude()},
+					Output: archive,
+				}); err != nil {
+					b.Fatalf("create archive: %v", err)
+				}
+				return archive
+			}()
+			b.ReportAllocs()
+			b.SetBytes(int64(count * 128 << 10))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				list, err := List(Options{Archive: archive})
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(list) != count {
+					b.Fatalf("List returned %d sessions, want %d", len(list), count)
+				}
+			}
+		})
+	}
+}
+
 func TestSessionsInvalidArchive(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "not-backup.tar.gz")
 	if err := os.WriteFile(bad, []byte("not a backup"), 0o600); err != nil {
@@ -346,5 +410,69 @@ func TestUnsupportedAgentDirectoriesIgnored(t *testing.T) {
 	}
 	if _, err := Load(Options{Home: home}, "missing"); err == nil {
 		t.Fatal("missing session should fail on unsupported formats")
+	}
+}
+
+// #117: malformed lines are counted/reported (with line numbers, never the
+// payload) while surrounding valid records still parse, for both parsers.
+func TestMalformedRecordsReportedWithoutPayload(t *testing.T) {
+	t.Setenv("MESTRION_LANG", "en")
+	home := t.TempDir()
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "demo", "damaged-claude.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"before\"}}\n"+
+			"not json SECRET-PAYLOAD-1\n"+
+			"{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":\"after\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".codex", "sessions", "damaged-codex.jsonl"),
+		"{\"timestamp\":\"2026-01-02T09:00:00Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"codex-damaged\"}}\n"+
+			"{broken SECRET-PAYLOAD-2\n"+
+			"{\"timestamp\":\"2026-01-02T09:01:00Z\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":\"hello\"}}\n")
+	writeSessionTestFile(t, filepath.Join(home, ".claude", "projects", "demo", "clean.jsonl"),
+		"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"clean\"}}\n")
+
+	list, err := List(Options{Home: home})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byID := map[string]Session{}
+	for _, s := range list {
+		byID[s.ID] = s
+	}
+	for id, wantLines := range map[string]string{
+		"damaged-claude": "lines 2",
+		"codex-damaged":  "lines 2",
+	} {
+		s, ok := byID[id]
+		if !ok {
+			t.Fatalf("session %q missing from %+v", id, list)
+		}
+		if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "1 malformed") || !strings.Contains(s.Warnings[0], wantLines) {
+			t.Errorf("%s warnings = %v, want one diagnostic naming %s", id, s.Warnings, wantLines)
+		}
+		if s.MessageCount != 2 && id == "damaged-claude" {
+			t.Errorf("claude valid records around malformed line lost: %+v", s)
+		}
+		for _, w := range s.Warnings {
+			if strings.Contains(w, "SECRET-PAYLOAD") {
+				t.Errorf("warning leaked malformed payload: %q", w)
+			}
+		}
+	}
+	if clean := byID["clean"]; len(clean.Warnings) != 0 {
+		t.Errorf("valid transcript gained warnings: %v", clean.Warnings)
+	}
+
+	tr, err := Load(Options{Home: home}, "damaged-claude")
+	if err != nil {
+		t.Fatalf("Load damaged: %v", err)
+	}
+	if len(tr.Messages) != 2 || tr.Messages[1].Text != "after" || len(tr.Warnings) != 1 {
+		t.Errorf("loaded damaged transcript = %+v", tr)
+	}
+	data, err := ExportJSON(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "SECRET-PAYLOAD") {
+		t.Errorf("exported JSON leaked malformed payload:\n%s", data)
 	}
 }

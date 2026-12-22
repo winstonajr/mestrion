@@ -26,6 +26,7 @@ const (
 	overlayAgents
 	overlayAgentConfirm
 	overlayThemes
+	overlayShortcuts
 )
 
 type Options struct {
@@ -71,6 +72,7 @@ type Model struct {
 
 	tr                      *transcript
 	vp                      viewport.Model
+	lastContent             string // last string handed to vp.SetContent (#111)
 	input                   textarea.Model
 	ready                   bool
 	width                   int
@@ -89,6 +91,7 @@ type Model struct {
 	pk                      pickerState
 	sessions                sessionState
 	pal                     paletteState
+	shortcutsOffset         int
 	mp                      modelPicker
 	agents                  agentPicker
 	themes                  themePicker

@@ -63,6 +63,9 @@ func TestViewsFitCommonTerminalSizes(t *testing.T) {
 			m.overlay = overlayPalette
 			assertViewFits(t, m, size.width, size.height)
 
+			m.overlay = overlayShortcuts
+			assertViewFits(t, m, size.width, size.height)
+
 			req := acp.PermissionRequest{}
 			req.ToolCall.Title = "Run a command that needs approval"
 			req.Options = []acp.PermissionOption{

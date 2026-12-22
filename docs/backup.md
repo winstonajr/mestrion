@@ -2,6 +2,8 @@
 
 Mestrion archives state for Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot. Archives are gzip-compressed tar files with a `mestrion-backup/v2` manifest. The v2 manifest records a SHA-256 hash for every regular file, in addition to file counts and byte totals.
 
+During creation, each regular file is copied into a private staging snapshot and hashed from those same bytes, so every manifest hash always describes the payload stored in the archive even if an agent rewrites a file mid-backup.
+
 ```bash
 msn bk
 mestrion backup -o old-machine.tar.gz
@@ -38,6 +40,7 @@ Backup options: `-o <file>` chooses the archive, `-agents <list>` selects comma-
 Restore options: `--agents <list>` selects comma-separated agents (default `all`), `--dest <dir>` selects the destination home, `--identity <file>` supplies an age identity, `--force` permits replacing existing paths, and `--dry-run` reports what would be restored without writing. Shared skills are included with a selective restore. Without `--force` or `--merge`, existing paths are conflicts and nothing is written.
 
 `--merge <strategy>` resolves conflicts without discarding data silently: `keep-existing` leaves conflicting destination paths untouched and restores only missing paths, `keep-newer` keeps the destination when it is at least as new as the archived entry and replaces it otherwise, and `prefer-archive` replaces conflicts with the archived entry. `--merge` and `--force` are mutually exclusive. `--backup-existing` moves paths that are replaced into a timestamped directory under `~/.mestrion/restore-backups/` and never deletes the previous content; it applies to overwrites from `--force`, `--merge prefer-archive`, or `--merge keep-newer`. Restore reports the kept, replaced, and backed-up paths, and `--dry-run` predicts those results without writing. The default remains to refuse conflicts. Existing directories are never replaced by archived files or symlinks: `keep-existing` and `keep-newer` keep them, while `--force` and `--merge prefer-archive` fail before writing. `backup --list <file>` inspects the manifest and entries without extracting. `verify <file>` checks archive structure, per-file SHA-256 hashes, and manifest totals without writing; it reports `OK` with file, symlink, directory, and byte totals, or fails with the affected path and a corruption error. Encrypted archives can be verified with `--identity` or the passphrase prompt. Restore also verifies v2 hashes before writing and aborts on a checksum mismatch.
+On Windows, restore also runs a destination-aware preflight before writing: it rejects components Windows cannot represent (reserved device names such as `CON` or `NUL`, `<>:"|?*`, trailing dots or spaces) and case-insensitive path collisions, reporting the conflicting archive paths and leaving the destination untouched. POSIX destinations continue to accept POSIX-native names.
 
 ## Streaming and remote migration
 

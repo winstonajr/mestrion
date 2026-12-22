@@ -14,9 +14,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"filippo.io/age"
 
@@ -216,6 +218,14 @@ func Restore(opts RestoreOptions) (res RestoreResult, retErr error) {
 		}
 		for _, entry := range entries {
 			selectedEntries[entry.rel] = true
+		}
+	}
+	// Destination-aware portability preflight (#116): on Windows, reject paths
+	// Windows cannot represent and case-insensitive collisions before any
+	// planning reads or writes touch the destination.
+	if runtime.GOOS == "windows" {
+		if err := preflightWindowsPaths(entries); err != nil {
+			return RestoreResult{Manifest: manifest}, err
 		}
 	}
 	res = RestoreResult{Manifest: manifest}
@@ -892,6 +902,77 @@ func cleanArchiveName(name string) (string, error) {
 		return "", fmt.Errorf(i18n.T("restore: invalid path %q", "restore: caminho inválido %q"), name)
 	}
 	return rel, nil
+}
+
+// windowsReservedNames are DOS device names Windows refuses as path
+// components, with or without an extension.
+var windowsReservedNames = func() map[string]bool {
+	names := map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true}
+	for i := 1; i <= 9; i++ {
+		names["COM"+string(rune('0'+i))] = true
+		names["LPT"+string(rune('0'+i))] = true
+	}
+	return names
+}()
+
+// windowsInvalidComponent reports whether one slash-separated path component
+// cannot be represented on Windows: reserved device names, characters Windows
+// forbids, trailing dots/spaces, or control characters. It is pure and
+// host-independent so tests exercise Windows rules on every CI host (#116).
+func windowsInvalidComponent(component string) bool {
+	if component == "" {
+		return true
+	}
+	if strings.HasSuffix(component, ".") || strings.HasSuffix(component, " ") {
+		return true
+	}
+	for _, r := range component {
+		if r < 0x20 || unicode.IsControl(r) || strings.ContainsRune(`<>:"|?*`, r) {
+			return true
+		}
+	}
+	stem := component
+	if i := strings.IndexByte(stem, '.'); i >= 0 {
+		stem = stem[:i]
+	}
+	stem = strings.TrimRight(stem, " .")
+	return windowsReservedNames[strings.ToUpper(stem)]
+}
+
+// validateWindowsPortablePath rejects a single archive path that Windows
+// cannot represent.
+func validateWindowsPortablePath(rel string) error {
+	for _, component := range strings.Split(rel, "/") {
+		if windowsInvalidComponent(component) {
+			return fmt.Errorf(i18n.T("restore: path %q contains component %q that is invalid on Windows", "restore: caminho %q contém componente %q inválido no Windows"), rel, component)
+		}
+	}
+	return nil
+}
+
+// preflightWindowsPaths validates every selected entry before restore writes
+// anything: Windows-invalid components, plus full-path and ancestor
+// case-insensitive collisions (distinct POSIX paths that would overwrite or
+// alias each other on a case-insensitive destination). Conflicting archive
+// paths are reported; callers must run this before touching the destination.
+func preflightWindowsPaths(entries []archiveEntry) error {
+	for _, entry := range entries {
+		if err := validateWindowsPortablePath(entry.rel); err != nil {
+			return err
+		}
+	}
+	seen := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		components := strings.Split(entry.rel, "/")
+		for i := range components {
+			folded := strings.ToLower(strings.Join(components[:i+1], "/"))
+			if original, ok := seen[folded]; ok && original != strings.Join(components[:i+1], "/") {
+				return fmt.Errorf(i18n.T("restore: paths %q and %q collide on a case-insensitive destination", "restore: caminhos %q e %q colidem em um destino case-insensitive"), original, entry.rel)
+			}
+			seen[folded] = strings.Join(components[:i+1], "/")
+		}
+	}
+	return nil
 }
 
 func validateLink(rel, link string) error {

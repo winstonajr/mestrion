@@ -131,7 +131,12 @@ func (m *Model) refresh() {
 		return
 	}
 	follow := m.vp.AtBottom()
-	m.vp.SetContent(m.tr.render())
+	// Incremental transcripts make render() cheap when nothing changed, and
+	// SetContent (which re-splits every line) is skipped entirely (#111).
+	if content := m.tr.render(); content != m.lastContent {
+		m.lastContent = content
+		m.vp.SetContent(content)
+	}
 	if follow {
 		m.vp.GotoBottom()
 	}
@@ -235,6 +240,8 @@ func (m *Model) body() string {
 		content = m.viewAgentConfirm(w, h)
 	case overlayThemes:
 		content = m.viewThemePicker(w, h)
+	case overlayShortcuts:
+		content = m.viewShortcuts(w, h)
 	default:
 		if len(m.tr.entries) == 0 {
 			content = lipgloss.Place(w, h, lipgloss.Left, lipgloss.Center, m.welcome(h))
