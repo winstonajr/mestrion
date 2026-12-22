@@ -66,15 +66,15 @@ func TestPreflightWindowsPaths(t *testing.T) {
 	}
 }
 
-// #116: on POSIX hosts such archives still restore normally (the preflight is
-// destination-aware, not a blanket rejection).
+// #116: on POSIX hosts archives with POSIX-native (but Windows-invalid) names
+// still restore normally outside Windows (the preflight is destination-aware,
+// not a blanket rejection).
 func TestRestorePosixPathsUnaffectedOnNonWindows(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX-name archives are rejected by the Windows destination preflight")
 	}
 	home := t.TempDir()
-	writeFile(t, filepath.Join(home, ".claude/Settings.json"), "upper")
-	writeFile(t, filepath.Join(home, ".claude/settings.json"), "lower")
+	writeFile(t, filepath.Join(home, ".claude/staging./settings.json"), "posix-native")
 	archive := filepath.Join(t.TempDir(), "posix.tar.gz")
 	if _, err := Create(Options{
 		Home: home, Agents: []agent.Profile{agent.Claude()}, Output: archive,
@@ -83,10 +83,10 @@ func TestRestorePosixPathsUnaffectedOnNonWindows(t *testing.T) {
 	}
 	dest := filepath.Join(t.TempDir(), "dest")
 	if _, err := Restore(RestoreOptions{Archive: archive, Home: dest}); err != nil {
-		t.Fatalf("POSIX restore rejected on POSIX host: %v", err)
+		t.Fatalf("POSIX restore rejected on non-Windows host: %v", err)
 	}
-	got, err := os.ReadFile(filepath.Join(dest, ".claude/Settings.json"))
-	if err != nil || string(got) != "upper" {
-		t.Errorf("restored Settings.json = %q, %v", got, err)
+	got, err := os.ReadFile(filepath.Join(dest, ".claude/staging./settings.json"))
+	if err != nil || string(got) != "posix-native" {
+		t.Errorf("restored settings = %q, %v", got, err)
 	}
 }
