@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"filippo.io/age"
@@ -52,8 +53,11 @@ type Options struct {
 	Recipients    []age.Recipient
 	Output        string
 	// Writer receives the archive when Output is "-" (stdout).
-	Writer   io.Writer
-	Force    bool
+	Writer io.Writer
+	Force  bool
+	// Jobs bounds how many regular files are staged and hashed concurrently.
+	// Zero or one keeps the default single-worker behavior.
+	Jobs     int
 	Progress func(done, total int) error
 }
 
@@ -138,10 +142,14 @@ func Create(opts Options) (result Result, retErr error) {
 		return Result{}, err
 	}
 
+	if opts.Jobs < 0 {
+		return Result{}, errors.New(i18n.T("backup: jobs must not be negative", "backup: jobs não pode ser negativo"))
+	}
 	// Stage every regular file and hash the staged bytes in the same pass, so
 	// the manifest hashes always describe the exact bytes later written to the
-	// archive, even if a source changes after planning (#115).
-	manifestHashes, err := stagePlan(items, tmpDir)
+	// archive, even if a source changes after planning (#115). --jobs bounds
+	// how many files are staged concurrently while keeping plan order (#67).
+	manifestHashes, err := stagePlan(items, tmpDir, opts.Jobs)
 	if err != nil {
 		return Result{}, err
 	}
@@ -348,52 +356,101 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 // adjusted to match. The archive loop then reads only snapshots, so a source
 // changed after planning can never make the manifest disagree with the
 // archived payload.
-func stagePlan(items []planItem, tmpDir string) ([]FileHash, error) {
-	hashes := make([]FileHash, 0, len(items))
+func stagePlan(items []planItem, tmpDir string, jobs int) ([]FileHash, error) {
+	var regular []int
 	for i := range items {
-		it := &items[i]
-		if it.typ != tar.TypeReg {
-			continue
+		if items[i].typ == tar.TypeReg {
+			regular = append(regular, i)
 		}
-		src, err := os.Open(it.src)
-		if err != nil {
-			return nil, fmt.Errorf(i18n.T("backup: read %s to stage snapshot: %w", "backup: ler %s para snapshot: %w"), it.rel, err)
+	}
+	hashes := make([]FileHash, 0, len(regular))
+	if len(regular) == 0 {
+		return hashes, nil
+	}
+	if jobs <= 0 {
+		jobs = 1
+	}
+	if jobs > len(regular) {
+		jobs = len(regular)
+	}
+	type stageResult struct {
+		hash   FileHash
+		staged string
+		size   int64
+		err    error
+	}
+	results := make([]stageResult, len(regular))
+	work := make(chan int)
+	var wg sync.WaitGroup
+	wg.Add(jobs)
+	for range jobs {
+		go func() {
+			defer wg.Done()
+			for k := range work {
+				hash, staged, size, err := stageOne(items[regular[k]], tmpDir)
+				results[k] = stageResult{hash: hash, staged: staged, size: size, err: err}
+			}
+		}()
+	}
+	for k := range regular {
+		work <- k
+	}
+	close(work)
+	wg.Wait()
+
+	// Apply results in plan order so hashes, sizes, owner totals, and the
+	// manifest remain deterministic regardless of worker scheduling.
+	for k, index := range regular {
+		r := results[k]
+		if r.err != nil {
+			return nil, r.err
 		}
-		stage, err := os.CreateTemp(tmpDir, "stage-*")
-		if err != nil {
-			_ = src.Close()
-			return nil, fmt.Errorf(i18n.T("backup: stage %s: %w", "backup: preparar snapshot de %s: %w"), it.rel, err)
-		}
-		sum := sha256.New()
-		n, copyErr := io.Copy(io.MultiWriter(stage, sum), src)
-		closeSrcErr := src.Close()
-		closeStageErr := stage.Close()
-		if copyErr != nil {
-			return nil, errors.Join(
-				fmt.Errorf(i18n.T("backup: stage %s (%d bytes read): %w", "backup: preparar snapshot de %s (%d bytes lidos): %w"), it.rel, n, copyErr),
-				wrapBackupCloseError(it.rel, closeSrcErr),
-				wrapBackupCloseError(it.rel, closeStageErr),
-			)
-		}
-		if closeSrcErr != nil {
-			return nil, wrapBackupCloseError(it.rel, closeSrcErr)
-		}
-		if closeStageErr != nil {
-			return nil, wrapBackupCloseError(it.rel, closeStageErr)
-		}
-		// Keep the snapshot's permissions aligned with the planned mode so the
-		// tar header (already derived from it.mode) and the staged file agree.
-		if err := os.Chmod(stage.Name(), it.mode.Perm()); err != nil {
-			return nil, fmt.Errorf(i18n.T("backup: stage %s: %w", "backup: preparar snapshot de %s: %w"), it.rel, err)
-		}
+		it := &items[index]
 		if it.owner != nil {
-			it.owner.bytes += n - it.size
+			it.owner.bytes += r.size - it.size
 		}
-		it.src = stage.Name()
-		it.size = n
-		hashes = append(hashes, FileHash{Path: it.rel, SHA256: hex.EncodeToString(sum.Sum(nil))})
+		it.src = r.staged
+		it.size = r.size
+		hashes = append(hashes, r.hash)
 	}
 	return hashes, nil
+}
+
+// stageOne snapshots one regular file into tmpDir while hashing the exact
+// bytes written to the snapshot.
+func stageOne(it planItem, tmpDir string) (FileHash, string, int64, error) {
+	src, err := os.Open(it.src)
+	if err != nil {
+		return FileHash{}, "", 0, fmt.Errorf(i18n.T("backup: read %s to stage snapshot: %w", "backup: ler %s para snapshot: %w"), it.rel, err)
+	}
+	stage, err := os.CreateTemp(tmpDir, "stage-*")
+	if err != nil {
+		_ = src.Close()
+		return FileHash{}, "", 0, fmt.Errorf(i18n.T("backup: stage %s: %w", "backup: preparar snapshot de %s: %w"), it.rel, err)
+	}
+	sum := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(stage, sum), src)
+	closeSrcErr := src.Close()
+	closeStageErr := stage.Close()
+	if copyErr != nil {
+		return FileHash{}, "", 0, errors.Join(
+			fmt.Errorf(i18n.T("backup: stage %s (%d bytes read): %w", "backup: preparar snapshot de %s (%d bytes lidos): %w"), it.rel, n, copyErr),
+			wrapBackupCloseError(it.rel, closeSrcErr),
+			wrapBackupCloseError(it.rel, closeStageErr),
+		)
+	}
+	if closeSrcErr != nil {
+		return FileHash{}, "", 0, wrapBackupCloseError(it.rel, closeSrcErr)
+	}
+	if closeStageErr != nil {
+		return FileHash{}, "", 0, wrapBackupCloseError(it.rel, closeStageErr)
+	}
+	// Keep the snapshot's permissions aligned with the planned mode so the
+	// tar header (already derived from it.mode) and the staged file agree.
+	if err := os.Chmod(stage.Name(), it.mode.Perm()); err != nil {
+		return FileHash{}, "", 0, fmt.Errorf(i18n.T("backup: stage %s: %w", "backup: preparar snapshot de %s: %w"), it.rel, err)
+	}
+	return FileHash{Path: it.rel, SHA256: hex.EncodeToString(sum.Sum(nil))}, stage.Name(), n, nil
 }
 
 func wrapBackupCloseError(path string, err error) error {

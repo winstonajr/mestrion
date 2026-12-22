@@ -15,7 +15,7 @@
 
 ## Por que o Mestrion existe?
 
-Trocar de computador pode significar perder o histórico de sessões, skills, configurações e conexões MCP do Claude Code, Codex, Gemini, OpenCode e Copilot.
+Trocar de computador pode significar perder o histórico de sessões, skills, configurações e conexões MCP do Claude Code, Codex, Gemini, OpenCode, Copilot, Cursor e Cline.
 Copiar os dados de cada agente manualmente é fácil de fazer errado e pode levar credenciais que você não queria migrar.
 O Mestrion reúne os dados suportados em um arquivo versionado, exclui autenticação por padrão e valida caminhos na restauração.
 
@@ -38,10 +38,12 @@ O Mestrion controla os agentes pelos adaptadores ACP. Instale os requisitos dos 
 - **Gemini (Antigravity CLI)**: `curl -fsSL https://antigravity.google/cli/install.sh | bash`, depois `agy login`
 - **OpenCode**: `curl -fsSL https://opencode.ai/v2/install | bash`, depois `opencode auth login`
 - **GitHub Copilot**: `curl -fsSL https://gh.io/copilot-install | bash`, depois `copilot login`
+- **Cursor**: `curl https://cursor.com/install -fsS | bash`, depois `agent login`
+- **Cline**: `npm install -g cline`, depois `cline auth`
 
 Execute `mestrion doctor` para ver quais adaptadores estão instalados e o que falta. `mestrion setup` (ou `mestrion doctor --fix`) oferece executar os comandos de instalação que faltam após confirmação; use `--yes` para confirmar sem perguntar. Opcional: instale o CLI `sqlite3` para snapshots online consistentes dos bancos do OpenCode e do Codex durante o backup.
 
-Guias por agente explicam caminhos arquivados, autenticação e limitações conhecidas: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md) e [GitHub Copilot](docs/agents/copilot.md). Consulte [solução de problemas](docs/troubleshooting.pt-BR.md) para falhas de inicialização, restauração e atualização; veja também o [guia em inglês](docs/troubleshooting.md).
+Guias por agente explicam caminhos arquivados, autenticação e limitações conhecidas: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), [GitHub Copilot](docs/agents/copilot.md), [Cursor](docs/agents/cursor.md) e [Cline](docs/agents/cline.md). Consulte [solução de problemas](docs/troubleshooting.pt-BR.md) para falhas de inicialização, restauração e atualização; veja também o [guia em inglês](docs/troubleshooting.md).
 
 Restaure somente alguns agentes com `mestrion restore --agents claude,codex <arquivo>`; as skills compartilhadas são incluídas automaticamente. Sem `--agents`, a restauração continua incluindo todo o conteúdo do arquivo. Execute `mestrion verify <arquivo>` para validar estrutura, totais do manifesto e hashes SHA-256 por arquivo sem extrair.
 
@@ -53,7 +55,7 @@ Para adicionar outro agente compatível com ACP, defina um perfil em `~/.config/
 - **Backup e restauração portáteis:** arquiva configurações, skills, MCPs e histórico de sessões dos agentes suportados.
 - **Migração mais segura:** exclui credenciais por padrão, cria snapshots dos bancos SQLite suportados, remove credenciais das tabelas do OpenCode, valida caminhos e symlinks e não sobrescreve sem `--force` ou `--merge`; `--backup-existing` preserva arquivos substituídos em um diretório de backup com data e hora.
 - **Busca e exportação de sessões:** `mestrion sessions list`, `search` e `export` leem transcrições do Claude Code e do Codex localmente ou de um arquivo de backup sem modificá-las; veja [sessões](docs/sessions.md).
-- **Uma interface para cinco agentes ACP:** Claude Code, Codex, Gemini/Antigravity, OpenCode e GitHub Copilot.
+- **Uma interface para sete agentes ACP:** Claude Code, Codex, Gemini/Antigravity, OpenCode, GitHub Copilot, Cursor e Cline.
 - **Skills e presets:** descobre os diretórios de skills dos agentes e reutiliza seleções com presets.
 
 ### Por que não usar apenas tar, rsync ou dotfiles?
@@ -94,6 +96,8 @@ Fontes das demos e GIFs gerados ficam em [`docs/media/`](docs/media/).
 | Gemini | `msn gm` | `mestrion --agent gemini` |
 | OpenCode | `msn oc` | `mestrion --agent opencode` |
 | Copilot | `msn cp` | `mestrion --agent copilot` |
+| Cursor | `msn --agent cursor` | `mestrion --agent cursor` |
+| Cline | `msn --agent cline` | `mestrion --agent cline` |
 
 Atalhos principais: `Ctrl+R` retoma uma sessão, `Ctrl+N` inicia outra, `Ctrl+K` abre a paleta, `Ctrl+G` troca o agente, `Ctrl+L` escolhe modelos, `Ctrl+S` abre skills, `Shift+Tab` alterna o modo e `Esc` cancela/fecha. Veja a [referência completa de atalhos](docs/keybindings.md).
 
