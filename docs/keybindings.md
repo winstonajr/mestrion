@@ -22,6 +22,8 @@
 
 Permission prompt: `Y` or `Enter` allows once, `N` rejects, `1`–`9` chooses an option, and `Esc` cancels. Queued requests show `+N`.
 
+The command palette (`Ctrl+K`) includes a **Keyboard shortcuts** reference. Overlay-specific hints take precedence while an overlay is open.
+
 The agent picker marks the active profile and unavailable binaries. Switching starts a new session; if a turn or permission request is pending, Mestrion asks before cancelling it. Optional context transfer is disabled by default and shows the exact summary for review before it is sent to the selected provider.
 
 The theme picker offers Ion, Ember, Grove, and Paper. The selected theme is saved in `~/.config/mestrion/config.json` and adapts its colors to light or dark terminals.

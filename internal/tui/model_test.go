@@ -2,7 +2,11 @@ package tui
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/winstonajr/mestrion/internal/acp"
 	"github.com/winstonajr/mestrion/internal/agent"
@@ -173,5 +177,56 @@ func TestThemeSlashCommandOpensPicker(t *testing.T) {
 	m.closeOverlay()
 	if _, ok := m.runLocalCommand("/tema"); !ok || m.overlay != overlayThemes {
 		t.Fatal("/tema was not handled locally")
+	}
+}
+
+func TestKeyboardShortcutsAreReachableFromPaletteAndClose(t *testing.T) {
+	setTUILanguage(t, "en")
+	m := New(agent.Claude(), nil, Options{Theme: defaultThemeID}, nil, nil)
+	m.openPalette()
+	m.pal.filter.SetValue("keyboard")
+	m.refilterPalette()
+
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.overlay != overlayShortcuts {
+		t.Fatalf("palette selection opened overlay %d, want keyboard shortcuts", m.overlay)
+	}
+	if got := ansi.Strip(m.viewShortcuts(100, 30)); !strings.Contains(got, "Ctrl+R") || !strings.Contains(got, "Ctrl+D") {
+		t.Fatalf("shortcut reference omits global actions:\n%s", got)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.overlay != overlayNone {
+		t.Fatalf("Escape left overlay %d open", m.overlay)
+	}
+}
+
+func TestKeyboardShortcutsLocalizedAndCompact(t *testing.T) {
+	tests := []struct {
+		locale string
+		title  string
+	}{
+		{locale: "en", title: "Keyboard shortcuts"},
+		{locale: "pt-BR", title: "Atalhos do teclado"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.locale, func(t *testing.T) {
+			setTUILanguage(t, tt.locale)
+			m := New(agent.Claude(), nil, Options{Theme: defaultThemeID}, nil, nil)
+			m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+			m.openPalette()
+			query := "keyboard"
+			if tt.locale == "pt-BR" {
+				query = "atal"
+			}
+			m.pal.filter.SetValue(query)
+			m.refilterPalette()
+			m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+			view := m.View()
+			if !strings.Contains(ansi.Strip(view), tt.title) {
+				t.Fatalf("shortcut view missing localized title %q:\n%s", tt.title, ansi.Strip(view))
+			}
+			assertViewFits(t, m, 40, 12)
+		})
 	}
 }

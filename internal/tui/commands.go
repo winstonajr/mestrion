@@ -37,6 +37,11 @@ func (m *Model) actions() []action {
 		{"agent", tr("Switch agent", "Trocar agente"), "ctrl+g", func(m *Model) tea.Cmd { m.openAgentPicker(false); return nil }},
 		{"model", tr("Switch model", "Trocar modelo"), "ctrl+l", (*Model).openModelPicker},
 		{"theme", tr("Change theme", "Trocar tema"), "", func(m *Model) tea.Cmd { m.openThemePicker(); return nil }},
+		action{"", tr("Keyboard shortcuts", "Atalhos do teclado"), "", func(m *Model) tea.Cmd {
+			m.shortcutsOffset = 0
+			m.overlay = overlayShortcuts
+			return nil
+		}},
 		{"skills", tr("Attach skills", "Anexar skills"), "ctrl+s", func(m *Model) tea.Cmd { m.openPicker(); return nil }},
 		{tr("sessions", "sessoes"), tr("Resume session", "Retomar sessão"), "ctrl+r", (*Model).openSessions},
 		{tr("new", "novo"), tr("New session", "Nova sessão"), "ctrl+n", (*Model).resetSession},
