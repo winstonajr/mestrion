@@ -58,7 +58,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 
 	var (
-		_           = fs.String("lang", string(i18n.Current()), i18n.T("interface language (en or pt-BR)", "idioma da interface (en ou pt-BR)"))
+		_           = fs.String("lang", string(i18n.Current()), i18n.T("interface language (en, pt-BR or es)", "idioma da interface (en, pt-BR ou es)"))
 		agentID     = ""
 		bin         = fs.String("bin", "", i18n.T("path to the agent binary (profile default)", "caminho do binário do agente (padrão do perfil)"))
 		cont        = fs.Bool("c", false, i18n.T("continue the most recent session in this directory", "continua a sessão mais recente deste diretório"))
@@ -165,7 +165,7 @@ func languageArgs(args []string) ([]string, string, error) {
 		switch {
 		case arg == "--lang":
 			if i+1 >= len(args) {
-				return nil, "", errors.New(i18n.T("--lang requires a value (en or pt-BR)", "--lang exige um valor (en ou pt-BR)"))
+				return nil, "", errors.New(i18n.T("--lang requires a value (en, pt-BR or es)", "--lang exige um valor (en, pt-BR ou es)"))
 			}
 			i++
 			language = args[i]

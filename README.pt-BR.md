@@ -103,7 +103,7 @@ Atalhos principais: `Ctrl+R` retoma uma sessão, `Ctrl+N` inicia outra, `Ctrl+K`
 
 ## Idioma
 
-O inglês é o padrão. Escolha português do Brasil com `--lang pt-BR` ou defina `MESTRION_LANG=pt-BR`; o locale do sistema também é detectado. `--lang` tem prioridade.
+O inglês é o padrão. Escolha português do Brasil com `--lang pt-BR` ou `MESTRION_LANG=pt-BR`, ou espanhol com `--lang es` ou `MESTRION_LANG=es`; o locale do sistema também é detectado. `--lang` tem prioridade.
 
 ## Instalação
 

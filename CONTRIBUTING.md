@@ -48,7 +48,18 @@ Never include authentication files by default. Keep agent-specific commands and 
 
 ## Adding a language
 
-The current translation helpers live in `internal/i18n`. Add translations consistently wherever `i18n.T`, `i18n.F`, `i18n.N`, `tr`, or `trf` is used. Update language selection and tests so existing locales continue to work, then translate new user-visible CLI/TUI strings before merging them.
+The translation helpers live in `internal/i18n`; the TUI wrappers `tr` and `trf` in `internal/tui/i18n.go` delegate to `i18n.T` and `i18n.F`. Call sites keep the inline pair signature (`i18n.T(en, pt)`, `i18n.F(en, pt, args...)`, `i18n.N(n, enOne, enMany, ptOne, ptMany)`), so existing English/Portuguese call sites do not need a third argument.
+
+Spanish (`es`) is implemented as a catalog in `internal/i18n/es.go`: a `map[string]string` keyed by the exact English string literal used at each call site. When `Current()` is `ES`, `T` and `F` look up the English key and fall back to English for missing keys; `N` looks up both English singular and plural forms separately and formats the result with `n` and the remaining arguments.
+
+To add a locale or extend one:
+
+1. Add the language constant, `SetOverride`/`Current` detection (including locale prefixes such as `es_ES.UTF-8`), and a catalog keyed by the English literals. Keep English as the fallback.
+2. Populate every key used by `i18n.T`, `i18n.F`, `i18n.N`, `tr`, and `trf` in non-test Go files under `internal/` and `cmd/`. Preserve the exact sequence, order, and explicit indexes of format verbs (`%d`, `%s`, `%q`, `%w`, `%[1]d`, and so on), plus punctuation, backticks, and product names. Do not translate placeholders or code identifiers.
+3. Update `--lang` help/error text and language detection tests so existing locales continue to work.
+4. Update documentation that lists supported languages (`README.md`, `README.pt-BR.md`, and architecture docs).
+
+`internal/i18n/i18n_test.go` enforces this automatically: the parity test walks the repository for translation call sites and fails when the catalog misses a key or contains a stale key, and the format-verb test asserts each Spanish entry has the same verb sequence as its English key. Run `go test ./internal/i18n/` to check, and exercise a locale with `MESTRION_LANG=es mestrion --help` or `mestrion --lang es --help`.
 
 ## Pull requests
 
