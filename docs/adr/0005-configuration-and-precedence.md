@@ -14,7 +14,7 @@ Use explicit command-line flags first, then environment variables, then saved us
 | Setting | Precedence (highest first) | Notes |
 |---|---|---|
 | Agent | `--agent`/`-a` → `MESTRION_AGENT` → `last_agent` in config (if installed) → first installed profile → top-ranked profile | Built-in profile order is Claude Code, Codex, Gemini/Antigravity, OpenCode, GitHub Copilot. `--bin` overrides the selected profile binary path. |
-| Interface language | `--lang` → `MESTRION_LANG` → `LC_ALL` → `LC_MESSAGES` → `LANG` → English | Explicit values accept `en` and `pt`/`pt-BR`/`pt_BR`; other locale environment values fall back to English. `--lang` accepts values anywhere in the argument list and is applied before command parsing. |
+| Interface language | `--lang` → `MESTRION_LANG` → `LC_ALL` → `LC_MESSAGES` → `LANG` → English | Explicit values accept `en`, `pt`/`pt-BR`/`pt_BR`, and `es`/`es-ES`/`es_ES`; English, Portuguese, and Spanish locale environment values are detected, and other locales fall back to English. `--lang` accepts values anywhere in the argument list and is applied before command parsing. |
 | Update channel | `--channel` → `MESTRION_UPDATE_CHANNEL` → `stable` | Valid values are `stable` and `beta`; invalid explicit values fail. The beta channel includes published prereleases. |
 | Automatic update check | disabled when `MESTRION_NO_UPDATE` is `1`, `true`, `yes`, or `on` | Otherwise the TUI may check at startup. `mestrion update` remains available explicitly. |
 

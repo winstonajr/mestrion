@@ -189,6 +189,14 @@ func buildFakeHome(t *testing.T) string {
 	writeFile(t, filepath.Join(home, ".codex/cache/big.bin"), "noise")
 	writeFile(t, filepath.Join(home, ".codex/logs_2.sqlite"), "log-noise")
 	writeFile(t, filepath.Join(home, ".codex/models_cache.json"), "{}")
+	// Cursor Agent CLI
+	writeFile(t, filepath.Join(home, ".cursor/cli-config.json"), `{"model":"auto"}`)
+	writeFile(t, filepath.Join(home, ".cursor/chats/session-1/store.db"), "cursor session")
+	writeFile(t, filepath.Join(home, ".cursor/auth.json"), `{"token":"cursor-secret"}`)
+	// Cline CLI
+	writeFile(t, filepath.Join(home, ".cline/data/settings/globalState.json"), `{"mode":"act"}`)
+	writeFile(t, filepath.Join(home, ".cline/data/tasks/task-1/task.json"), "cline session")
+	writeFile(t, filepath.Join(home, ".cline/data/secrets.json"), `{"apiKey":"cline-secret"}`)
 	// Shared + symlinked skills
 	writeFile(t, filepath.Join(home, ".agents/skills/shared/SKILL.md"), "# Shared")
 	if err := os.MkdirAll(filepath.Join(home, ".copilot/skills"), 0o755); err != nil {
@@ -279,6 +287,8 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 		"files/.copilot/session-state/.session-operation-locks/cb0ee2f6.lock",
 		"files/.gemini/antigravity-cli/bin/agy",
 		"files/.copilot/skills/outside",
+		"files/.cursor/auth.json",
+		"files/.cline/data/secrets.json",
 	} {
 		if _, ok := files[banned]; ok {
 			t.Errorf("archive should not contain %s", banned)
@@ -301,6 +311,10 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 		"files/.codex/sessions/2026/rollout.jsonl",
 		"files/.codex/skills/custom/SKILL.md",
 		"files/.codex/state_1.sqlite",
+		"files/.cursor/cli-config.json",
+		"files/.cursor/chats/session-1/store.db",
+		"files/.cline/data/settings/globalState.json",
+		"files/.cline/data/tasks/task-1/task.json",
 		"files/.agents/skills/shared/SKILL.md",
 	} {
 		if _, ok := files[want]; !ok {
@@ -310,7 +324,7 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 	if got := files["files/.copilot/skills/eng"]; got != "->../../.gemini/config/skills/eng" {
 		t.Errorf("symlink target = %q", got)
 	}
-	if len(manifest.Agents) < 6 {
+	if len(manifest.Agents) < 8 {
 		t.Errorf("manifest agents = %+v", manifest.Agents)
 	}
 	if manifest.Format != Format || len(manifest.Hashes) == 0 {
@@ -404,6 +418,10 @@ func TestCreateAndRestoreRoundTrip(t *testing.T) {
 		".claude.json",
 		".codex/config.toml",
 		".codex/sessions/2026/rollout.jsonl",
+		".cursor/cli-config.json",
+		".cursor/chats/session-1/store.db",
+		".cline/data/settings/globalState.json",
+		".cline/data/tasks/task-1/task.json",
 		".agents/skills/shared/SKILL.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dest, rel)); err != nil {
@@ -621,6 +639,12 @@ func TestCreateKeepsAuthWhenRequested(t *testing.T) {
 	}
 	if _, ok := files["files/.codex/auth.json"]; !ok {
 		t.Errorf("codex auth missing with IncludeAuth")
+	}
+	if _, ok := files["files/.cursor/auth.json"]; !ok {
+		t.Errorf("cursor auth missing with IncludeAuth")
+	}
+	if _, ok := files["files/.cline/data/secrets.json"]; !ok {
+		t.Errorf("cline secrets missing with IncludeAuth")
 	}
 	if len(res.Warnings) == 0 {
 		// The outside-home symlink should at least have been reported.

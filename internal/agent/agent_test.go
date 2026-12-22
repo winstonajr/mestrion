@@ -14,7 +14,7 @@ import (
 
 func TestAllOrdersMostToLeastUsed(t *testing.T) {
 	got := Names()
-	want := []string{"claude", "codex", "gemini", "opencode", "copilot"}
+	want := []string{"claude", "codex", "gemini", "opencode", "copilot", "cursor", "cline"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}
@@ -91,11 +91,50 @@ func TestLookupAliases(t *testing.T) {
 		"copilot":        "copilot",
 		"github-copilot": "copilot",
 		"cp":             "copilot",
+		"cursor":         "cursor",
+		"cursor-cli":     "cursor",
+		"cur":            "cursor",
+		"cline":          "cline",
+		"cl":             "cline",
 	}
 	for input, want := range cases {
 		p, ok := Lookup(input)
 		if !ok || p.ID != want {
 			t.Errorf("Lookup(%q) = %q, %v; want %q", input, p.ID, ok, want)
+		}
+	}
+}
+
+func TestCursorAndClineProfilesUseACPArguments(t *testing.T) {
+	tests := []struct {
+		profile Profile
+		args    []string
+	}{
+		{profile: Cursor(), args: []string{"acp"}},
+		{profile: Cline(), args: []string{"--acp"}},
+	}
+	for _, tt := range tests {
+		if got := tt.profile.LaunchArgs(false); !reflect.DeepEqual(got, tt.args) {
+			t.Errorf("%s launch args = %v, want %v", tt.profile.ID, got, tt.args)
+		}
+		state := tt.profile.Normalize(acp.SessionState{
+			Models: &struct {
+				AvailableModels []acp.Model `json:"availableModels"`
+				CurrentModelID  string      `json:"currentModelId"`
+			}{
+				AvailableModels: []acp.Model{{ModelID: "model-a", Name: "Model A"}},
+				CurrentModelID:  "model-a",
+			},
+			Modes: &struct {
+				CurrentModeID  string     `json:"currentModeId"`
+				AvailableModes []acp.Mode `json:"availableModes"`
+			}{
+				CurrentModeID:  "plan",
+				AvailableModes: []acp.Mode{{ID: "plan", Name: "Plan"}},
+			},
+		})
+		if state.CurrentModel != "model-a" || len(state.Models) != 1 || state.CurrentMode != "plan" || len(state.Modes) != 1 {
+			t.Errorf("%s normalized state = %+v", tt.profile.ID, state)
 		}
 	}
 }
