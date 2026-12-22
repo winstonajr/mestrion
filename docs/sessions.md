@@ -42,7 +42,7 @@ Transcripts may contain sensitive prompts, paths, and tool output. Protect expor
 | Codex (`codex`) | `~/.codex/sessions/**/*.jsonl` and `~/.codex/archived_sessions/**/*.jsonl` | `session_meta` ID and cwd; message text from `response_item` message entries and `event_msg` user/agent messages; `turn_context` cwd; timestamps | Function calls, reasoning, tool output, and event types other than user/agent messages are omitted. Duplicate adjacent `event_msg` and `response_item` messages are collapsed. Sessions without `session_meta` use a UUID from the rollout filename as the ID. |
 | Gemini/Antigravity, OpenCode, GitHub Copilot | Not parsed | — | Selecting them explicitly emits a warning and returns no sessions; files under their directories are ignored. |
 
-Malformed JSONL lines, unknown event types, and unknown content blocks are skipped, so partially valid or newer transcripts still list and export best-effort. Empty or completely unrecognized files may still appear with a filename-derived ID and no messages.
+Malformed JSONL lines, unknown event types, and unknown content blocks are skipped, so partially valid or newer transcripts still list and export best-effort. Skipped malformed lines are counted and reported as a warning naming the session and affected line numbers (on stderr in human output, in a `warnings` field in JSON); the malformed payload is never echoed. Empty or completely unrecognized files may still appear with a filename-derived ID and no messages.
 
 ## Backup archives
 

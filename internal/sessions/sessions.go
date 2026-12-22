@@ -60,6 +60,9 @@ type Session struct {
 	Path         string    `json:"path"`
 	Archive      string    `json:"archive,omitempty"`
 	MessageCount int       `json:"message_count"`
+	// Warnings reports skipped malformed transcript records (#117); omitted
+	// when the transcript parsed cleanly.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Transcript is the full exported conversation for one session.
@@ -74,6 +77,7 @@ type Transcript struct {
 	Archive      string    `json:"archive,omitempty"`
 	MessageCount int       `json:"message_count"`
 	Messages     []Message `json:"messages"`
+	Warnings     []string  `json:"warnings,omitempty"`
 }
 
 // Match reports a session matching a search query.
@@ -110,6 +114,7 @@ func (t Transcript) Session() Session {
 		Path:         t.Path,
 		Archive:      t.Archive,
 		MessageCount: t.MessageCount,
+		Warnings:     t.Warnings,
 	}
 }
 
@@ -285,7 +290,29 @@ func parseSourceReader(s source, reader io.Reader, keepMessages bool) (Transcrip
 		Archive:      s.archive,
 		MessageCount: parsed.MessageCount,
 		Messages:     messages,
+		Warnings:     malformedWarnings(s, parsed),
 	}, nil
+}
+
+// malformedWarnings builds the #117 diagnostic for skipped records: it names
+// the session source and the affected line numbers/count, never the payload.
+func malformedWarnings(s source, parsed parserResult) []string {
+	if parsed.Malformed == 0 {
+		return nil
+	}
+	shown := parsed.MalformedLines
+	suffix := ""
+	if len(shown) > 5 {
+		shown = shown[:5]
+		suffix = ", …"
+	}
+	lines := make([]string, len(shown))
+	for i, n := range shown {
+		lines[i] = fmt.Sprint(n)
+	}
+	return []string{i18n.F("%s: %d malformed record(s) skipped (lines %s%s); transcript was partially read",
+		"%s: %d registro(s) malformado(s) ignorado(s) (linhas %s%s); transcrição lida parcialmente",
+		s.displayPath(), parsed.Malformed, strings.Join(lines, ", "), suffix)}
 }
 
 // List returns sessions discovered locally or inside a backup archive,
