@@ -131,7 +131,12 @@ func (m *Model) refresh() {
 		return
 	}
 	follow := m.vp.AtBottom()
-	m.vp.SetContent(m.tr.render())
+	// Incremental transcripts make render() cheap when nothing changed, and
+	// SetContent (which re-splits every line) is skipped entirely (#111).
+	if content := m.tr.render(); content != m.lastContent {
+		m.lastContent = content
+		m.vp.SetContent(content)
+	}
 	if follow {
 		m.vp.GotoBottom()
 	}

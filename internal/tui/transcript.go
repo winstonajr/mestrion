@@ -27,6 +27,7 @@ const (
 
 type entry struct {
 	kind     entryKind
+	index    int // position in transcript.entries, set by push
 	id       string
 	text     string
 	skills   []string
@@ -40,6 +41,13 @@ type entry struct {
 }
 
 // transcript owns the conversation entries and their cached rendering.
+//
+// Rendering is incremental (#111): joined holds the rendered string for the
+// first built entries, cuts[i] is its byte length for the first i entries, and
+// dirtyFrom is the lowest entry index whose cache was invalidated since.
+// render() therefore only reformats the appended/changed suffix instead of
+// rebuilding (and re-joining) the whole transcript on every refresh, while
+// every entry stays retained so scrollback is never discarded.
 type transcript struct {
 	entries     []*entry
 	tools       map[string]*entry
@@ -48,6 +56,11 @@ type transcript struct {
 	md          *glamour.TermRenderer
 	showThought bool
 	showOutput  bool
+
+	joined    string
+	cuts      []int
+	built     int
+	dirtyFrom int
 }
 
 func newTranscript(dark bool) *transcript {
@@ -57,6 +70,18 @@ func newTranscript(dark bool) *transcript {
 func (t *transcript) reset() {
 	t.entries = nil
 	t.tools = map[string]*entry{}
+	t.joined = ""
+	t.cuts = nil
+	t.built = 0
+	t.dirtyFrom = 0
+}
+
+// markDirty records that the entry at index changed, so the next render only
+// rebuilds the suffix starting there.
+func (t *transcript) markDirty(index int) {
+	if index >= 0 && index < t.dirtyFrom {
+		t.dirtyFrom = index
+	}
 }
 
 func (t *transcript) setWidth(w int) {
@@ -79,6 +104,7 @@ func (t *transcript) invalidate() {
 	for _, e := range t.entries {
 		e.cache = ""
 	}
+	t.dirtyFrom = 0
 }
 
 func (t *transcript) last() *entry {
@@ -90,7 +116,9 @@ func (t *transcript) last() *entry {
 
 func (t *transcript) push(e *entry) *entry {
 	t.finalize()
+	e.index = len(t.entries)
 	t.entries = append(t.entries, e)
+	t.markDirty(e.index)
 	return e
 }
 
@@ -100,6 +128,7 @@ func (t *transcript) finalize() {
 	if l := t.last(); l != nil && !l.final && (l.kind == kindAgent || l.kind == kindThought || l.kind == kindUser) {
 		l.final = true
 		l.cache = ""
+		t.markDirty(l.index)
 	}
 }
 
@@ -115,6 +144,7 @@ func (t *transcript) appendText(kind entryKind, id, text string) {
 	if l := t.last(); l != nil && l.kind == kind && !l.final && (id == "" || l.id == "" || l.id == id) {
 		l.text += text
 		l.cache = ""
+		t.markDirty(l.index)
 		return
 	}
 	t.push(&entry{kind: kind, id: id, text: text})
@@ -154,11 +184,13 @@ func (t *transcript) apply(u acp.SessionUpdate) {
 			e.output = out
 		}
 		e.cache = ""
+		t.markDirty(e.index)
 	case "plan":
 		for i := len(t.entries) - 1; i >= 0; i-- {
 			if t.entries[i].kind == kindPlan {
 				t.entries[i].plan = u.Entries
 				t.entries[i].cache = ""
+				t.markDirty(i)
 				return
 			}
 		}
@@ -197,6 +229,7 @@ func (t *transcript) applyUserChunk(u acp.SessionUpdate) {
 		}
 	}
 	l.cache = ""
+	t.markDirty(l.index)
 }
 
 func contains(list []string, s string) bool {
@@ -208,18 +241,54 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// render returns the full transcript. Entries before the earliest dirty
+// index reuse the previously joined prefix (cuts), so a refresh after a small
+// append or a streaming chunk only re-renders the changed suffix (#111).
+// Entries rendering to "" contribute nothing and no separator, matching the
+// previous strings.Join over non-empty parts.
 func (t *transcript) render() string {
-	parts := make([]string, 0, len(t.entries))
-	for _, e := range t.entries {
+	start := t.built
+	if t.dirtyFrom < start {
+		start = t.dirtyFrom
+	}
+	if start == len(t.entries) && t.built == len(t.entries) {
+		return t.joined
+	}
+	if start > len(t.entries) {
+		start = len(t.entries)
+	}
+	if start > 0 && (t.cuts == nil || len(t.cuts) <= start) {
+		start = 0 // inconsistent incremental state: fall back to a full rebuild
+	}
+
+	var b strings.Builder
+	if start > 0 {
+		b.WriteString(t.joined[:t.cuts[start]])
+	}
+	cuts := make([]int, 0, len(t.entries)+1)
+	if start > 0 {
+		cuts = append(cuts, t.cuts[:start+1]...)
+	} else {
+		cuts = append(cuts, 0)
+	}
+	for i := start; i < len(t.entries); i++ {
+		e := t.entries[i]
 		if e.cache == "" {
 			e.cache = t.renderEntry(e)
 		}
-		if e.cache == "" {
-			continue
+		if e.cache != "" {
+			if b.Len() > 0 {
+				b.WriteString("\n\n")
+			}
+			b.WriteString(e.cache)
 		}
-		parts = append(parts, e.cache)
+		cuts = append(cuts, b.Len())
 	}
-	return strings.Join(parts, "\n\n")
+	t.joined = b.String()
+	t.cuts = cuts
+	t.built = len(t.entries)
+	t.dirtyFrom = len(t.entries)
+	return t.joined
 }
 
 // prefixed wraps text under a gutter made of a first-line and continuation
