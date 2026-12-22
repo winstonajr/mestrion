@@ -15,7 +15,7 @@
 
 ## Why Mestrion?
 
-Switching computers can mean losing the session history, skills, settings, and MCP connections built up in Claude Code, Codex, Gemini, OpenCode, and Copilot.
+Switching computers can mean losing the session history, skills, settings, and MCP connections built up in Claude Code, Codex, Gemini, OpenCode, Copilot, Cursor, and Cline.
 Copying each agent's data by hand is easy to get wrong and can carry credentials you did not intend to move.
 Mestrion collects supported agent state into a versioned archive, excludes authentication by default, and validates paths when restoring.
 
@@ -38,10 +38,12 @@ Mestrion drives the agents through their ACP adapters. Install the requirements 
 - **Gemini (Antigravity CLI)**: `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then `agy login`
 - **OpenCode**: `curl -fsSL https://opencode.ai/v2/install | bash`, then `opencode auth login`
 - **GitHub Copilot**: `curl -fsSL https://gh.io/copilot-install | bash`, then `copilot login`
+- **Cursor**: `curl https://cursor.com/install -fsS | bash`, then `agent login`
+- **Cline**: `npm install -g cline`, then `cline auth`
 
 Run `mestrion doctor` to see which adapters are installed and what is missing. `mestrion setup` (or `mestrion doctor --fix`) offers to run the missing install commands after confirmation; use `--yes` to confirm without prompting. Optional: install the `sqlite3` CLI for consistent online snapshots of OpenCode and Codex databases during backup.
 
-Per-agent guides cover archived paths, authentication, and known limitations: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), and [GitHub Copilot](docs/agents/copilot.md). See [troubleshooting](docs/troubleshooting.md) for launch, restore, and update failures.
+Per-agent guides cover archived paths, authentication, and known limitations: [Claude Code](docs/agents/claude.md), [Codex](docs/agents/codex.md), [Gemini/Antigravity](docs/agents/gemini.md), [OpenCode](docs/agents/opencode.md), [GitHub Copilot](docs/agents/copilot.md), [Cursor](docs/agents/cursor.md), and [Cline](docs/agents/cline.md). See [troubleshooting](docs/troubleshooting.md) for launch, restore, and update failures.
 
 Restore only selected agents with `mestrion restore --agents claude,codex <archive>`; shared skills are included automatically. Without `--agents`, restore continues to include everything in the archive. Run `mestrion verify <archive>` to validate structure, manifest totals, and per-file SHA-256 hashes without extracting.
 
@@ -53,7 +55,7 @@ To add another ACP-compatible agent, define a custom profile in `~/.config/mestr
 - **Portable backup and restore:** archives configuration, skills, MCP setup, and session history for supported agents.
 - **Safer migration:** excludes credentials by default, snapshots supported SQLite databases, scrubs OpenCode credential tables, validates archive paths and symlinks, and refuses overwrites unless `--force` or `--merge` is chosen; `--backup-existing` preserves replaced files in a timestamped backup directory.
 - **Session search and export:** `mestrion sessions list`, `search`, and `export` read Claude Code and Codex transcripts locally or from an archive without modifying them; see [sessions](docs/sessions.md).
-- **One interface for five ACP agents:** Claude Code, Codex, Gemini/Antigravity, OpenCode, and GitHub Copilot.
+- **One interface for seven ACP agents:** Claude Code, Codex, Gemini/Antigravity, OpenCode, GitHub Copilot, Cursor, and Cline.
 - **Skills and presets:** discovers agent skill roots and reuses selected skills with presets.
 
 ### Why not just use tar, rsync, or dotfiles?
@@ -94,6 +96,8 @@ Demo sources and generated GIFs live in [`docs/media/`](docs/media/).
 | Gemini | `msn gm` | `mestrion --agent gemini` |
 | OpenCode | `msn oc` | `mestrion --agent opencode` |
 | Copilot | `msn cp` | `mestrion --agent copilot` |
+| Cursor | `msn --agent cursor` | `mestrion --agent cursor` |
+| Cline | `msn --agent cline` | `mestrion --agent cline` |
 
 Common TUI keys: `Ctrl+R` resume a session, `Ctrl+N` new session, `Ctrl+K` command palette, `Ctrl+G` switch agent, `Ctrl+L` models, `Ctrl+S` skills, `Shift+Tab` cycle mode, `Esc` cancel/close. See the [complete keybinding reference](docs/keybindings.md).
 
