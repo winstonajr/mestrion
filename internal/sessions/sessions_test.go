@@ -333,28 +333,29 @@ func TestLoadAmbiguousArchiveSessionID(t *testing.T) {
 func BenchmarkListSessionsFromLargeArchives(b *testing.B) {
 	for _, count := range []int{8, 64} {
 		b.Run(fmt.Sprintf("%d_sessions", count), func(b *testing.B) {
-			home := b.TempDir()
-			payload := strings.Repeat("x", 128<<10)
-			content := "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"" + payload + "\"}}\n"
-			for i := 0; i < count; i++ {
-				path := filepath.Join(home, ".claude", "projects", "large", fmt.Sprintf("session-%03d.jsonl", i))
-				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-					b.Fatal(err)
+			archive := func() string {
+				home := b.TempDir()
+				payload := strings.Repeat("x", 128<<10)
+				content := "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"" + payload + "\"}}\n"
+				for i := 0; i < count; i++ {
+					path := filepath.Join(home, ".claude", "projects", "large", fmt.Sprintf("session-%03d.jsonl", i))
+					if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+						b.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+						b.Fatal(err)
+					}
 				}
-				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-					b.Fatal(err)
+				archive := filepath.Join(b.TempDir(), "large-sessions.tar.gz")
+				if _, err := backup.Create(backup.Options{
+					Home:   home,
+					Agents: []agent.Profile{agent.Claude()},
+					Output: archive,
+				}); err != nil {
+					b.Fatalf("create archive: %v", err)
 				}
-			}
-			archive := filepath.Join(b.TempDir(), "large-sessions.tar.gz")
-			if _, err := backup.Create(backup.Options{
-				Home:   home,
-				Agents: []agent.Profile{agent.Claude()},
-				Output: archive,
-			}); err != nil {
-				b.Fatalf("create archive: %v", err)
-			}
-			payload = ""
-			content = ""
+				return archive
+			}()
 			b.ReportAllocs()
 			b.SetBytes(int64(count * 128 << 10))
 			b.ResetTimer()
