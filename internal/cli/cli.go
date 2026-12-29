@@ -25,12 +25,21 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if language == "" && strings.TrimSpace(os.Getenv("MESTRION_LANG")) == "" {
+		if home, homeErr := os.UserHomeDir(); homeErr == nil {
+			if cfg, cfgErr := agent.LoadUserConfig(home); cfgErr == nil && strings.TrimSpace(cfg.Language) != "" {
+				language = cfg.Language
+			}
+		}
+	}
 	if err := i18n.SetOverride(language); err != nil {
 		return err
 	}
 	args = normalizeCommandArgs(args)
 	if len(args) > 0 {
 		switch args[0] {
+		case "run":
+			return runNonInteractive(ctx, args[1:], os.Stdin, stdout, stderr)
 		case "backup":
 			return runBackup(args[1:], stdout, stderr)
 		case "restore":
@@ -45,6 +54,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return runDoctor(ctx, args[1:], os.Stdin, stdout, stderr)
 		case "setup":
 			return runSetup(ctx, args[1:], os.Stdin, stdout, stderr)
+		case "config":
+			return runConfig(args[1:], stdout, stderr)
 		case "completion":
 			return runCompletion(args[1:], stdout)
 		case "update":
@@ -83,8 +94,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			"Usage: ",
 			"Uso: ",
 		), name, i18n.T(
-			" [options]\nCommands: backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, update, completion (see --help)\n\nOptions:\n",
-			" [opções]\nComandos: backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, update, completion (veja --help)\n\nOpções:\n",
+			" [options]\nCommands: run, backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (see --help)\n\nOptions:\n",
+			" [opções]\nComandos: run, backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (veja --help)\n\nOpções:\n",
 		))
 		fs.PrintDefaults()
 	}
@@ -109,10 +120,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	lastUsed := ""
 	if strings.TrimSpace(agentID) == "" && strings.TrimSpace(os.Getenv("MESTRION_AGENT")) == "" {
-		lastUsed, err = agent.LoadLastUsed(home)
+		cfg, err := agent.LoadUserConfig(home)
 		if err != nil {
 			return err
 		}
+		lastUsed = cfg.EffectiveAgent()
 	}
 	profile, err := agent.ResolveWith(agentID, os.Getenv("MESTRION_AGENT"), lastUsed, customProfiles)
 	if err != nil {
