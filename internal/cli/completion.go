@@ -10,12 +10,12 @@ import (
 )
 
 const (
-	completionCommands         = "backup bk restore rs verify migrate sessions update doctor setup config completion cc cx gm oc cp"
+	completionCommands         = "run backup bk restore rs verify migrate sessions update doctor setup config completion cc cx gm oc cp"
 	completionSessionsCommands = "list search export"
 	completionAgents           = "claude codex gemini opencode copilot cc cx gm oc cp"
 	completionFlags            = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"
-	completionBackupFlags      = "--agents --include-auth --encrypt --recipient --force --jobs --list -o -h --help --lang"
-	completionRestoreFlags     = "--agents --dest --identity --force --merge --backup-existing --dry-run -h --help --lang"
+	completionBackupFlags      = "--agents --include-auth --encrypt --recipient --force --jobs --list --json -o -h --help --lang"
+	completionRestoreFlags     = "--agents --dest --identity --force --merge --backup-existing --dry-run --json -h --help --lang"
 	completionMigrateFlags     = "--agents --include-auth --force --yes -y --dry-run --dest --remote-bin -h --help --lang"
 	completionSessionsFlags    = "--agent -a --archive --identity --json --format -h --help --lang"
 )
