@@ -29,6 +29,7 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		recipient   = fs.String("recipient", "", i18n.T("encrypt for an age public recipient (implies --encrypt)", "criptografa para um destinatário age público (implica --encrypt)"))
 		force       = fs.Bool("force", false, i18n.T("overwrite the output file if it already exists", "sobrescreve o arquivo de saída se já existir"))
 		jobs        = fs.Int("jobs", 1, i18n.T("number of concurrent file hash workers", "número de processos simultâneos para calcular hashes"))
+		jsonOut     = fs.Bool("json", false, i18n.T("output JSON", "gera saída JSON"))
 	)
 	var usageErr error
 	fs.Usage = func() {
@@ -160,6 +161,18 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 	if out == "-" {
 		summaryOut = stderr
 	}
+	if *jsonOut {
+		return writeJSON(summaryOut, map[string]any{
+			"path":         res.Path,
+			"size":         res.Size,
+			"files":        res.Manifest.Files,
+			"bytes":        res.Manifest.Bytes,
+			"encrypted":    res.Manifest.Encrypted,
+			"include_auth": *includeAuth,
+			"warnings":     len(res.Warnings),
+			"agents":       res.Manifest.Agents,
+		})
+	}
 	if out == "-" {
 		if _, err := fmt.Fprintln(summaryOut, i18n.T("Archive streamed to stdout.", "Arquivo transmitido para stdout.")); err != nil {
 			return fmt.Errorf(i18n.T("write backup result: %w", "gravar resultado do backup: %w"), err)
@@ -270,6 +283,7 @@ func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Write
 		dryRun     = fs.Bool("dry-run", false, i18n.T("only show what would be restored, without writing", "só mostra o que seria restaurado, sem gravar nada"))
 		identity   = fs.String("identity", "", i18n.T("age identity file for decrypting recipient-encrypted backups", "arquivo de identidade age para descriptografar backups com destinatário"))
 		agentsFlag = fs.String("agents", "all", i18n.T("comma-separated agents to restore (default: all)", "agentes a restaurar, separados por vírgula (padrão: todos)"))
+		jsonOut    = fs.Bool("json", false, i18n.T("output JSON", "gera saída JSON"))
 	)
 	var usageErr error
 	fs.Usage = func() {
@@ -356,6 +370,18 @@ func runRestoreWithInput(args []string, input io.Reader, stdout, stderr io.Write
 	}
 	if conflictOutputErr != nil {
 		return conflictOutputErr
+	}
+	if *jsonOut {
+		return writeJSON(stdout, map[string]any{
+			"archive":   displayArchive,
+			"dest":      home,
+			"dry_run":   *dryRun,
+			"files":     res.Files,
+			"symlinks":  res.Symlinks,
+			"bytes":     res.Bytes,
+			"conflicts": len(res.Conflicts),
+			"agents":    res.Manifest.Agents,
+		})
 	}
 
 	if *dryRun {

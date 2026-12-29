@@ -38,6 +38,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	args = normalizeCommandArgs(args)
 	if len(args) > 0 {
 		switch args[0] {
+		case "run":
+			return runNonInteractive(ctx, args[1:], os.Stdin, stdout, stderr)
 		case "backup":
 			return runBackup(args[1:], stdout, stderr)
 		case "restore":
@@ -92,8 +94,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			"Usage: ",
 			"Uso: ",
 		), name, i18n.T(
-			" [options]\nCommands: backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (see --help)\n\nOptions:\n",
-			" [opções]\nComandos: backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (veja --help)\n\nOpções:\n",
+			" [options]\nCommands: run, backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (see --help)\n\nOptions:\n",
+			" [opções]\nComandos: run, backup (bk), restore (rs), verify, migrate, sessions, doctor, setup, config, update, completion (veja --help)\n\nOpções:\n",
 		))
 		fs.PrintDefaults()
 	}
