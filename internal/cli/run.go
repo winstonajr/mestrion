@@ -331,12 +331,13 @@ func executeACPRun(ctx context.Context, req runRequest, onEvent func(runEvent)) 
 			}
 			switch e := ev.(type) {
 			case acp.UpdateEvent:
-				if e.Update.Kind == "agent_message_chunk" {
+				switch e.Update.Kind {
+				case "agent_message_chunk":
 					if block, ok := e.Update.Chunk(); ok && block.Text != "" {
 						output.WriteString(block.Text)
 						emit(runEvent{Type: "message", Text: block.Text, SessionID: e.SessionID})
 					}
-				} else if e.Update.Kind == "tool_call" {
+				case "tool_call":
 					emit(runEvent{Type: "tool_call", Title: e.Update.Title, Status: e.Update.Status, SessionID: e.SessionID})
 				}
 			case acp.PermissionEvent:
