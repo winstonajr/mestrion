@@ -40,8 +40,9 @@ func runInstallCommand(ctx context.Context, command string, out io.Writer) error
 }
 
 type doctorReport struct {
-	SQLite3 bool          `json:"sqlite3_available"`
-	Agents  []doctorAgent `json:"agents"`
+	ConfigPath string        `json:"config_path,omitempty"`
+	SQLite3    bool          `json:"sqlite3_available"`
+	Agents     []doctorAgent `json:"agents"`
 }
 
 type doctorACPResult struct {
@@ -221,6 +222,7 @@ func confirmAdapterInstall(reader *bufio.Reader, out io.Writer, name, command st
 }
 
 func diagnose(home string, customProfiles []agent.Profile, checkACP bool, acpTimeout time.Duration) (report doctorReport, retErr error) {
+	report.ConfigPath = agent.ConfigPath(home)
 	_, sqliteErr := exec.LookPath("sqlite3")
 	report.SQLite3 = sqliteErr == nil
 
@@ -317,6 +319,11 @@ func checkACPInitialization(profile agent.Profile, timeout time.Duration) doctor
 func printDoctor(out io.Writer, report doctorReport) error {
 	if err := writeOutputLine(out, i18n.T("Mestrion readiness report", "Relatório de diagnóstico do Mestrion")); err != nil {
 		return err
+	}
+	if report.ConfigPath != "" {
+		if err := writeOutputLine(out, i18n.F("Config file: %s", "Arquivo de configuração: %s", report.ConfigPath)); err != nil {
+			return err
+		}
 	}
 	for _, item := range report.Agents {
 		status := i18n.T("not installed", "não instalado")

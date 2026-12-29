@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	completionCommands         = "backup bk restore rs verify migrate sessions update doctor setup completion cc cx gm oc cp"
+	completionCommands         = "backup bk restore rs verify migrate sessions update doctor setup config completion cc cx gm oc cp"
 	completionSessionsCommands = "list search export"
 	completionAgents           = "claude codex gemini opencode copilot cc cx gm oc cp"
 	completionFlags            = "--agent -a --bin -c -r --resume --model -m --mode --preset -p --lang --list-skills --dangerously-skip-permissions --version --help --fix --yes -y --check --channel"

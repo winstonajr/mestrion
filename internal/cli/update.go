@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/winstonajr/mestrion/internal/agent"
 	"github.com/winstonajr/mestrion/internal/i18n"
 	"github.com/winstonajr/mestrion/internal/updater"
 	"github.com/winstonajr/mestrion/internal/version"
@@ -61,6 +62,13 @@ func runUpdateWith(ctx context.Context, args []string, stdout, stderr io.Writer,
 	channelValue := strings.TrimSpace(*channel)
 	if channelValue == "" {
 		channelValue = os.Getenv("MESTRION_UPDATE_CHANNEL")
+	}
+	if strings.TrimSpace(channelValue) == "" {
+		if home, homeErr := os.UserHomeDir(); homeErr == nil {
+			if cfg, cfgErr := agent.LoadUserConfig(home); cfgErr == nil {
+				channelValue = cfg.UpdateChannel
+			}
+		}
 	}
 	normalizedChannel, err := updater.NormalizeChannel(channelValue)
 	if err != nil {
@@ -159,7 +167,15 @@ func automaticUpdateCheck() func(context.Context) (string, error) {
 		if _, blocked := currentInstallSource(); blocked {
 			return "", nil
 		}
-		channel, err := updater.NormalizeChannel(os.Getenv("MESTRION_UPDATE_CHANNEL"))
+		channelValue := os.Getenv("MESTRION_UPDATE_CHANNEL")
+		if strings.TrimSpace(channelValue) == "" {
+			if home, homeErr := os.UserHomeDir(); homeErr == nil {
+				if cfg, cfgErr := agent.LoadUserConfig(home); cfgErr == nil {
+					channelValue = cfg.UpdateChannel
+				}
+			}
+		}
+		channel, err := updater.NormalizeChannel(channelValue)
 		if err != nil {
 			return "", err
 		}
@@ -175,12 +191,20 @@ func isStableReleaseVersion(value string) bool {
 }
 
 func updateChecksDisabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("MESTRION_NO_UPDATE"))) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
+	if raw := strings.TrimSpace(os.Getenv("MESTRION_NO_UPDATE")); raw != "" {
+		switch strings.ToLower(raw) {
+		case "1", "true", "yes", "on":
+			return true
+		default:
+			return false
+		}
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if cfg, err := agent.LoadUserConfig(home); err == nil && cfg.UpdateCheck != nil {
+			return !*cfg.UpdateCheck
+		}
+	}
+	return false
 }
 
 type releaseVersion struct {
