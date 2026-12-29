@@ -15,6 +15,7 @@ import (
 func TestRunConfigShowAndPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfgPath := agent.ConfigPath(home)
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func TestRunConfigShowAndPath(t *testing.T) {
 func TestDoctorReportsConfigPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	var out bytes.Buffer
 	if err := Run(context.Background(), []string{"doctor", "--json"}, &out, &bytes.Buffer{}); err != nil {
 		t.Fatalf("doctor --json error = %v", err)
@@ -81,6 +83,7 @@ func TestDoctorReportsConfigPath(t *testing.T) {
 func TestUpdateChecksDisabledHonorsEnvOverConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfgPath := agent.ConfigPath(home)
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
 		t.Fatal(err)

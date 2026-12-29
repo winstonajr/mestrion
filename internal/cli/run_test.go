@@ -14,6 +14,7 @@ import (
 func TestRunNonInteractiveJSONAndRedaction(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	prev := runACPFunc
 	t.Cleanup(func() { runACPFunc = prev })
 	runACPFunc = func(_ context.Context, req runRequest, onEvent func(runEvent)) (runResult, error) {
@@ -55,6 +56,7 @@ func TestRunNonInteractiveJSONAndRedaction(t *testing.T) {
 func TestRunNonInteractiveJSONLFromStdin(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	prev := runACPFunc
 	t.Cleanup(func() { runACPFunc = prev })
 	runACPFunc = func(_ context.Context, req runRequest, onEvent func(runEvent)) (runResult, error) {
@@ -89,6 +91,7 @@ func TestRunNonInteractiveJSONLFromStdin(t *testing.T) {
 func TestRunNonInteractiveExitCodes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	prev := runACPFunc
 	t.Cleanup(func() { runACPFunc = prev })
 
@@ -126,6 +129,7 @@ func TestRunNonInteractiveExitCodes(t *testing.T) {
 func TestBackupAndRestoreJSONOutput(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	skillDir := filepath.Join(home, ".claude", "skills", "demo")
 	if err := os.MkdirAll(skillDir, 0o700); err != nil {
 		t.Fatal(err)
