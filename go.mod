@@ -11,7 +11,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/muesli/reflow v0.3.0
 	github.com/sahilm/fuzzy v0.1.3
-	github.com/yuin/goldmark v1.7.17
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/term v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
 )
